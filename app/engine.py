@@ -234,7 +234,11 @@ class Band:
                 self.s.bars = int(max(1, min(16, bars)))
             if key is not None:
                 key = key.strip()[:40]
-                if key != (self.s.key or ""):  # the page resends the box on every change
+                if key.lower() == "auto":  # back to detecting it from your take
+                    self.s.key_source = "auto"
+                    you = next((l for l in self.s.layers if l.source == "you"), None)
+                    self.s.key = A.estimate_key(you.audio) if you is not None else None
+                else:  # a key you chose, or "" for no key
                     self.s.key = key or None
                     self.s.key_source = "user" if key else "off"
             if style is not None:
@@ -393,7 +397,9 @@ class Band:
             instrument = layer.name.rstrip("0123456789").rstrip(" -")
             prompt = self.build_prompt(instrument, desc)
             if variation is not None:
-                init, s, new_follow = layer.audio.copy(), float(np.clip(variation, 0.05, 0.95)), "self"
+                # a variation starts from this layer's own audio, but the layer keeps its follow
+                # mode, so a later fresh take still listens to the same thing (drums: nothing)
+                init, s, new_follow = layer.audio.copy(), float(np.clip(variation, 0.05, 0.95)), layer.follow
             else:
                 new_follow = follow if follow in FOLLOW else (layer.follow if layer.follow in FOLLOW else "input")
                 s = strength if strength is not None else layer.strength

@@ -314,7 +314,9 @@ $("#play").onclick = () => playing ? stop() : play();
 $("#rec").onclick = () => record().catch(e => { recording = false; $("#rec").classList.remove("on"); status("⚠ " + e.message); });
 $("#reset").onclick = () => { stop(); act("/api/reset", "POST"); };
 for (const id of ["bpm", "bars", "key", "genre"]) $("#" + id).onchange = () => act("/api/session", "POST", {
-  bpm: +$("#bpm").value, bars: +$("#bars").value, key: $("#key").value, style: $("#genre").value,
+  bpm: +$("#bpm").value, bars: +$("#bars").value, style: $("#genre").value,
+  // only send the key when you changed it, so a detected key stays "auto"; type "auto" to re-detect
+  ...(id === "key" ? { key: $("#key").value } : {}),
 });
 document.addEventListener("keydown", e => {
   if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
