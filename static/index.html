@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overdub — an AI band that plays along</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Overdub</h1>
+    <span class="tag">play a loop · the band joins one instrument at a time</span>
+  </div>
+  <div id="tiers" class="tiers"></div>
+</header>
+
+<main>
+  <section class="left">
+    <div class="transport card">
+      <button id="play" class="big" title="Space">▶</button>
+      <button id="rec" class="big rec" title="R">●</button>
+      <div class="field"><label>BPM</label><input id="bpm" type="number" min="40" max="220" value="100"></div>
+      <div class="field"><label>Bars</label><input id="bars" type="number" min="1" max="16" value="4"></div>
+      <div class="field"><label>Key</label><input id="key" placeholder="auto"></div>
+      <div class="field"><label>Genre</label><select id="genre"><option value="">auto</option></select></div>
+      <label class="check"><input id="metro" type="checkbox" checked> click</label>
+      <div class="spacer"></div>
+      <a id="export" class="btn ghost" href="/api/export">Export mix</a>
+      <button id="reset" class="btn ghost">Reset</button>
+    </div>
+
+    <div id="chords" class="chords"></div>
+    <div id="beats" class="beats"></div>
+    <div id="status" class="status">Set your tempo, hit ● and play one loop. Headphones help.</div>
+
+    <div id="layers" class="layers"></div>
+
+    <form id="add" class="card add">
+      <input id="instrument" list="presets" placeholder="instrument: bass, drums, keys…" required>
+      <datalist id="presets"></datalist>
+      <input id="description" placeholder="sound (optional) — leave blank for a tuned preset">
+      <select id="tier">
+        <option value="small">small · live, free</option>
+        <option value="large">large · polish ($)</option>
+      </select>
+      <button class="btn">Add layer</button>
+    </form>
+  </section>
+
+  <aside class="right card">
+    <h2>Bandleader</h2>
+    <div id="chatlog" class="chatlog">
+      <div class="msg bot">Play something, then tell me what you want — “add drums”, “make the bass funkier”, “polish the bass with the large model”.</div>
+    </div>
+    <div class="quick">
+      <button data-say="Add the next instrument that would help this most.">+ next instrument</button>
+      <button data-say="Build a full band around my loop, one instrument at a time, with the small model.">build a band</button>
+      <button data-say="Polish the layer that matters most with the large model.">polish one (large)</button>
+    </div>
+    <form id="chat" class="chatform">
+      <input id="say" placeholder="talk to the band…" autocomplete="off">
+      <button class="btn">Send</button>
+    </form>
+  </aside>
+</main>
+
+<template id="layer-tpl">
+  <div class="layer">
+    <div class="meta">
+      <div class="name"></div>
+      <div class="badges"></div>
+      <div class="prompt"></div>
+    </div>
+    <canvas class="wave" width="600" height="56"></canvas>
+    <div class="ctrls">
+      <input class="gain" type="range" min="-30" max="6" step="0.5" title="level (dB)">
+      <button class="mute" title="mute">M</button>
+      <button class="vary" title="small variation">~</button>
+      <select class="regen-tier">
+        <option value="small">S</option><option value="large">L</option>
+      </select>
+      <button class="regen" title="regenerate">↻</button>
+      <button class="del" title="remove">✕</button>
+    </div>
+  </div>
+</template>
+
+<script src="/app.js"></script>
+</body>
+</html>

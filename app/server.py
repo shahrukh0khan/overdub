@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Optional
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
+
+from .backends import BackendError  # noqa: E402
+from .engine import DATA, Band  # noqa: E402
+
+log = logging.getLogger("overdub")
+ROOT = Path(__file__).resolve().parent.parent
+app = FastAPI(title="Overdub")
+band = Band()
+_leader = None
+
+
+def leader():
+    global _leader
+    if _leader is None:
+        from .agent import Bandleader
+        _leader = Bandleader(band)
+    return _leader
+
+
+@app.on_event("startup")
+def _warm_model():
+    """Load the small model in the background at startup so the first layer is quick."""
+    import threading
+    threading.Thread(target=lambda: band.tiers.small.warm(), daemon=True).start()
+
+
+@app.exception_handler(BackendError)
+async def backend_error(_, exc: BackendError):
+    return JSONResponse({"error": str(exc)}, status_code=502)
+
+
+@app.exception_handler(KeyError)
+async def key_error(_, exc: KeyError):
+    return JSONResponse({"error": str(exc)}, status_code=404)
+
+
+@app.exception_handler(ValueError)
+async def value_error(_, exc: ValueError):
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+class Config(BaseModel):
+    bpm: Optional[float] = None
+    bars: Optional[int] = None
+    key: Optional[str] = None
+    style: Optional[str] = None
+
+
+class AddLayer(BaseModel):
+    instrument: str
+    description: str = ""
+    tier: str = "small"
+    follow: Optional[str] = None  # None = preset default for the instrument
+    strength: float = 0.82
+    gain_db: float = -5.0
+
+
+class Regen(BaseModel):
+    description: Optional[str] = None
+    tier: Optional[str] = None
+    variation: Optional[float] = None
+    follow: Optional[str] = None
+
+
+class PunchIn(BaseModel):
+    bar_from: int
+    bar_to: Optional[int] = None
+    description: Optional[str] = None
+    tier: Optional[str] = None
+
+
+class SetLayer(BaseModel):
+    gain_db: Optional[float] = None
+    muted: Optional[bool] = None
+
+
+class Chat(BaseModel):
+    message: str
+
+
+@app.get("/api/session")
+def get_session():
+    return band.state()
+
+
+@app.post("/api/session")
+def configure(cfg: Config):
+    band.configure(cfg.bpm, cfg.bars, cfg.key, cfg.style)
+    return band.state()
+
+
+@app.post("/api/reset")
+def reset():
+    band.clear()
+    return band.state()
+
+
+@app.post("/api/warm")
+def warm():
+    band.tiers.small.warm()
+    return {"ok": True}
+
+
+@app.post("/api/input")
+async def upload_input(file: UploadFile = File(...)):
+    data = await file.read()
+    band.set_input(data)
+    return band.state()
+
+
+@app.post("/api/layers")
+def add_layer(body: AddLayer):
+    band.add_layer(body.instrument, body.description, body.tier, body.follow,
+                   body.strength, body.gain_db)
+    return band.state()
+
+
+@app.post("/api/layers/{layer_id}/regenerate")
+def regenerate(layer_id: str, body: Regen):
+    band.regenerate(layer_id, body.description, body.tier, body.variation, body.follow)
+    return band.state()
+
+
+@app.post("/api/layers/{layer_id}/punch")
+def punch(layer_id: str, body: PunchIn):
+    band.punch_in(layer_id, body.bar_from, body.bar_to, body.description, body.tier)
+    return band.state()
+
+
+@app.patch("/api/layers/{layer_id}")
+def set_layer(layer_id: str, body: SetLayer):
+    band.set_layer(layer_id, body.gain_db, body.muted)
+    return band.state()
+
+
+@app.delete("/api/layers/{layer_id}")
+def delete_layer(layer_id: str):
+    band.remove(layer_id)
+    return band.state()
+
+
+@app.post("/api/chat")
+def chat(body: Chat):
+    try:
+        out = leader().chat(body.message)
+    except Exception as e:  # surface agent errors to the UI instead of a blank 500
+        log.exception("agent failed")
+        raise HTTPException(500, f"agent error: {e}")
+    return {**out, "session": band.state()}
+
+
+@app.get("/api/export")
+def export():
+    return FileResponse(band.export_mix(), media_type="audio/wav", filename="overdub-mix.wav")
+
+
+@app.get("/files/{name}")
+def files(name: str):
+    path = (DATA / name).resolve()
+    if path.parent != DATA.resolve() or not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="audio/wav",
+                        headers={"Cache-Control": "no-store"})
+
+
+app.mount("/", StaticFiles(directory=ROOT / "static", html=True), name="static")
