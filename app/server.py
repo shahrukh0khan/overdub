@@ -11,7 +11,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from pydantic import BaseModel  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
 
 from .backends import BackendError  # noqa: E402
 from .engine import DATA, Band  # noqa: E402
@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 app = FastAPI(title="Overdub")
 band = Band()
 _leader = None
+MAX_UPLOAD = 25 * 1024 * 1024  # a 16-bar stereo WAV at 40 BPM is ~17 MB
 
 
 def leader():
@@ -89,7 +90,7 @@ class SetLayer(BaseModel):
 
 
 class Chat(BaseModel):
-    message: str
+    message: str = Field(..., min_length=1, max_length=2000)
 
 
 @app.get("/api/session")
@@ -118,7 +119,9 @@ def warm():
 @app.post("/api/input")
 async def upload_input(file: UploadFile = File(...), bpm: Optional[float] = Form(None),
                        bars: Optional[int] = Form(None), beats_per_bar: Optional[int] = Form(None)):
-    data = await file.read()
+    data = await file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "recording too large (max 25 MB)")
     band.set_input(data, bpm, bars, beats_per_bar)
     return band.state()
 

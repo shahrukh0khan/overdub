@@ -1,52 +1,104 @@
 # Overdub
 
-**Play a loop. An AI band joins in, one instrument at a time, and you can talk to it.**
+**Play a loop. An AI band joins in one instrument at a time, and you can talk to it.**
 
-Music Hackspace London, 5–6 Dec 2026 · Stability AI challenge (Stable Audio 3).
+Built at Music Hackspace London (5–6 Dec 2026) for the Stability AI challenge.
 
-You record one loop (any instrument, voice, beatbox) against a click. Overdub keeps it
-looping and stacks generated instruments on top. Each new part is conditioned on what's
-already playing (Stable Audio 3 audio-to-audio), so the bass follows your rhythm and
-harmony instead of being a random clip in the same key. The loop never stops: new and
-regenerated layers drop in on the beat.
+- Record a loop on any instrument. Overdub adds drums, bass, keys and more on top with **Stable Audio 3**, all in time with your loop.
+- Melodic parts follow your own playing. Drums and pads follow your key, tempo and genre.
+- Ask the **Claude bandleader** for things like "make the bass funkier" or "redo bar 3 of the drums with a fill".
+- Click any bar of a layer to redo just that bar (punch-in).
 
-A Claude "bandleader" agent decides what to add next, writes the sound descriptions,
-tweaks layers on request ("make the bass punchier", "drums half as busy") and uses the least compute that does the job:
+| Model | Where it runs | Speed / cost | Used for |
+|---|---|---|---|
+| **small**: Stable Audio 3 small-music | Your computer | ~1 s, free | Almost everything |
+| **large**: Stable Audio 3.0 Large | Stability API | ~5 s, ~$0.08 per generation | Polishing a chosen layer |
 
-| Tier | Model | Where | Speed | Used for |
-|---|---|---|---|---|
-| small | Stable Audio 3 small-music (open weights) | on the laptop | about 1 s, free | almost everything |
-| large | Stable Audio 3.0 Large | Stability API | slower, $0.08 | polishing a chosen layer only |
+## Requirements
 
-## Run it
+- Apple Silicon Mac (M1 or later) or an NVIDIA GPU. CPU works but is slow.
+- Python 3.11 or 3.12 and [uv](https://docs.astral.sh/uv/) (`brew install uv`)
+- A Hugging Face account, to download the small model (~2 GB, first run only)
+
+## API keys
+
+| Key | Needed for | Where to get it |
+|---|---|---|
+| `STABILITY_API_KEY` | The **large** model (optional: without it, everything uses small) | [platform.stability.ai](https://platform.stability.ai/account/keys) |
+| `ANTHROPIC_API_KEY` | The **bandleader** chat (optional: buttons and manual layers work without it) | Run `ant auth login`, or create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+
+Put them in a `.env` file in the project folder (see setup step 4). `.env` is git-ignored, so **never commit it or paste keys into code**.
+
+## Setup
 
 ```bash
-cd ~/projects/overdub
+# 1. Get the code
+git clone https://github.com/shahrukh0khan/overdub && cd overdub
+
+# 2. Install dependencies and Stable Audio 3
 git clone https://github.com/Stability-AI/stable-audio-3
 uv venv --python 3.12
 uv sync
 uv pip install -e ./stable-audio-3
 
-# Hugging Face: accept the licence on the model page, then log in
-#   https://huggingface.co/stabilityai/stable-audio-3-small-music
+# 3. Hugging Face: accept the licence at
+#    https://huggingface.co/stabilityai/stable-audio-3-small-music  then log in:
 uvx --from huggingface_hub hf auth login
 
-cp .env.example .env            # add STABILITY_API_KEY
-ant auth login                  # or set ANTHROPIC_API_KEY in .env
+# 4. Keys
+cp .env.example .env     # then open .env and paste your keys after the = signs
+```
 
+`.env` looks like this:
+
+```
+STABILITY_API_KEY=sk-...
+ANTHROPIC_API_KEY=sk-ant-...
+# optional: max paid large generations per server run (default 25, about $2)
+MAX_LARGE_GENERATIONS=25
+```
+
+## Run
+
+```bash
 uv run uvicorn app.server:app --port 8000
-# open http://localhost:8000
+```
+
+Open **http://localhost:8000**. The first start loads the model (a few seconds, plus a one-off download).
+
+## Use
+
+1. Set **BPM**, **bars** and optionally a **genre**. Put headphones on, so the band doesn't leak into your mic.
+2. Press **●**, play through the one-bar count-in, then play your loop. The loop's detected key and chords appear.
+3. Add instruments with the quick buttons, or type one ("cello", "slap bass").
+4. On each layer: **~** for a variation, **↻** for a new take (pick **S** small or **L** large), mute, volume, and click a bar on the waveform to redo just that bar.
+5. Or talk to the **bandleader**: "build a band", "drums half as busy", "polish the bass".
+6. **Export mix** downloads 4 loops as a WAV.
+
+### With Grooves
+
+The [Grooves](https://github.com/alex-milanov/grooves) sequencer can be the front end instead. Its `overdub-integration` branch adds a **Band** panel to the Loops workspace. Generated layers land in loop slots, so you can mix them there and export them to a DAW.
+
+```bash
+# with the Overdub server running on :8000
+cd grooves && pnpm install && pnpm start:local    # http://localhost:37852
 ```
 
 ## How it works
 
-- `static/app.js`: a sample-accurate Web Audio looper. It records the mic for exactly one
-  loop after a count-in, and starts each layer at the current loop position so changes
-  happen live.
-- `app/engine.py`: the session (BPM, bars, key, style, layers). It builds prompts and picks
-  the conditioning audio (the band, you, or none).
-- `app/audio.py`: key detection (Krumhansl-Schmuckler), tempo-locking generated audio to
-  the session BPM, and cutting it to a seamless loop.
-- `app/backends.py`: small and large behind one interface; large falls back to small if no key is set.
-- `app/agent.py`: the Claude tool-use agent (`add_layer`, `regenerate_layer`, `set_layer`,
-  `remove_layer`, `set_style`).
+| File | Role |
+|---|---|
+| `app/server.py` | FastAPI: REST API plus the web UI |
+| `app/engine.py` | The session: loop, layers and prompts (`TrackType: Instrument, Genre: …, in A minor 100 BPM`) |
+| `app/backends.py` | small (local) and large (Stability API) behind one interface, with the large-tier spend cap |
+| `app/audio.py` / `app/analysis.py` | Key and chord detection, tempo-locking and loop-cutting, punch-in splicing |
+| `app/agent.py` | The Claude bandleader, a tool-use agent that adds, regenerates, punches in and mixes layers |
+| `static/` | Browser looper: sample-accurate Web Audio playback and mic recording |
+
+Main endpoints: `POST /api/input` (your loop, as WAV), `POST /api/layers`, `POST /api/layers/{id}/regenerate`, `POST /api/layers/{id}/punch`, `PATCH`/`DELETE /api/layers/{id}`, `POST /api/chat`, `GET /api/session`.
+
+## Security notes
+
+- The server listens on **localhost only**. Don't start it with `--host 0.0.0.0` on shared Wi-Fi: anyone on the network could spend your API credits.
+- Large-model use is capped per server run (`MAX_LARGE_GENERATIONS`). After that it falls back to the free small model.
+- There's one shared session and no login, so it's built for one musician on their own machine. A public deployment needs per-user sessions and rate limits first.

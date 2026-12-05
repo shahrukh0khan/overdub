@@ -202,16 +202,26 @@ class Tiers:
         self.small = LocalBackend("small-music")
         key = os.getenv("STABILITY_API_KEY", "").strip()
         self.large = StabilityBackend(key) if key else None
+        # spend guard: paid generations per server run (~$0.08 each); then small only
+        self.large_budget = int(os.getenv("MAX_LARGE_GENERATIONS", "25"))
+        self.large_used = 0
+        self._count_lock = threading.Lock()
 
     def status(self) -> dict:
         return {
             "small": {"ok": True, "via": "this Mac, free"},
-            "large": {"ok": self.large is not None,
-                      "via": "Stability API, polish only" if self.large else "set STABILITY_API_KEY"},
+            "large": {"ok": self.large is not None and self.large_used < self.large_budget,
+                      "via": ("set STABILITY_API_KEY" if not self.large else
+                              f"Stability API, polish only ({self.large_budget - self.large_used} left)"
+                              if self.large_used < self.large_budget else "budget used — small only"),
+                      "used": self.large_used, "budget": self.large_budget},
         }
 
     def get(self, tier: str):
         """Returns (backend, tier_actually_used). Falls back to small if large isn't configured."""
         if tier == "large" and self.large is not None:
-            return self.large, "large"
+            with self._count_lock:
+                if self.large_used < self.large_budget:
+                    self.large_used += 1
+                    return self.large, "large"
         return self.small, "small"

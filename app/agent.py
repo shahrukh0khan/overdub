@@ -74,7 +74,7 @@ def _tools(band: Band):
         Args:
             layer: Layer id or name, e.g. "bass".
             description: New sound description (omit to keep the current one).
-            tier: "small" or "large" (omit to keep the layer's tier).
+            tier: "small" (default) or "large" (polish only, costs money).
             variation: 0.05-0.6 to nudge the existing audio (small tweaks). Omit for a fresh take.
             follow: "mix", "input" or "none" for a fresh take.
         """

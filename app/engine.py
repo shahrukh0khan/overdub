@@ -130,6 +130,11 @@ class Band:
             if style is not None:
                 self.s.style = style
 
+    def _check_loop(self, loop_n: int) -> None:
+        """Called on commit: the loop may have changed (new tempo/length) while generating."""
+        if self.s.loop_n != loop_n:
+            raise ValueError("the loop changed while that layer was generating — try again")
+
     def find(self, layer_id: str) -> Layer:
         for l in self.s.layers:
             if l.id == layer_id or l.name.lower() == layer_id.lower():
@@ -146,13 +151,18 @@ class Band:
         """Set the player's loop. External front ends (e.g. Grooves) pass their own tempo
         and metre; bars are inferred from the audio length when not given. A tempo or
         length change clears the AI layers, which no longer fit."""
-        audio = read_wav(wav)
+        try:
+            audio = read_wav(wav)
+        except Exception as e:
+            raise ValueError(f"couldn't read that audio file ({e.__class__.__name__}) — send a WAV") from None
+        if audio.shape[1] < SR // 4:
+            raise ValueError("that recording is too short")
         with self._lock:
             if bpm or beats_per_bar or bars:
-                bpm = float(bpm or self.s.bpm)
-                bpb = int(beats_per_bar or self.s.beats_per_bar)
+                bpm = float(np.clip(bpm or self.s.bpm, 40, 220))
+                bpb = int(np.clip(beats_per_bar or self.s.beats_per_bar, 1, 12))
                 bar_s = bpb * 60.0 / bpm
-                bars = int(bars or max(1, round(audio.shape[1] / SR / bar_s)))
+                bars = int(np.clip(bars or round(audio.shape[1] / SR / bar_s), 1, 16))
                 if (bpm, bars, bpb) != (self.s.bpm, self.s.bars, self.s.beats_per_bar):
                     self.s.layers = [l for l in self.s.layers if l.source == "you"]
                     self.s.bpm, self.s.bars, self.s.beats_per_bar = bpm, bars, bpb
@@ -230,6 +240,10 @@ class Band:
     def add_layer(self, instrument: str, description: str = "", tier: str = "small",
                   follow: str | None = None, strength: float = 0.82, gain_db: float = -4.0) -> Layer:
         tier = tier if tier in TIERS else "small"
+        instrument = (instrument or "").strip()[:40] or "layer"
+        description = (description or "")[:300]
+        strength = float(np.clip(strength, 0.05, 0.95))
+        gain_db = float(np.clip(gain_db, -40, 6))
         preset = preset_for(instrument)
         if not description.strip() and preset:
             description = preset[0]
@@ -242,6 +256,7 @@ class Band:
         seed = int(np.random.randint(1, 2**31 - 1))
         audio, used, dt = self._generate(tier, prompt, init, strength, seed, loop_n, bpm, dur)
         with self._lock:
+            self._check_loop(loop_n)
             layer = Layer(id=_id(), name=self._unique_name(instrument), source="ai",
                           audio=audio, prompt=prompt, description=description,
                           tier=used, follow=follow if init is not None else "none",
@@ -259,8 +274,8 @@ class Band:
             layer = self.find(layer_id)
             if layer.source != "ai":
                 raise ValueError("can't regenerate your own playing — re-record it instead")
-            tier = tier if tier in TIERS else (layer.tier or "small")
-            desc = layer.description if description is None else description
+            tier = tier if tier in TIERS else "small"  # paid tier only when asked for
+            desc = layer.description if description is None else description[:300]
             instrument = layer.name.rstrip("0123456789").rstrip(" -")
             prompt = self.build_prompt(instrument, desc)
             if variation is not None:
@@ -273,6 +288,7 @@ class Band:
         seed = int(np.random.randint(1, 2**31 - 1))
         audio, used, dt = self._generate(tier, prompt, init, s, seed, loop_n, bpm, dur)
         with self._lock:
+            self._check_loop(loop_n)
             layer = self.find(layer_id)  # may have been deleted meanwhile -> KeyError
             layer.audio, layer.prompt, layer.tier, layer.seed = audio, prompt, used, seed
             layer.description, layer.follow = desc, new_follow
@@ -311,6 +327,7 @@ class Band:
         dt = time.time() - t0
         new = A.splice(source, A.tile_to(raw, loop_n), int(m0 * SR), int(m1 * SR))
         with self._lock:
+            self._check_loop(loop_n)
             layer = self.find(layer_id)
             layer.audio, layer.tier = new, used
             layer.version += 1
