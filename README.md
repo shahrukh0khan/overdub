@@ -18,7 +18,9 @@ Built at Music Hackspace London (5–6 Dec 2026) for the Stability AI challenge.
 
 - Apple Silicon Mac (M1 or later) or an NVIDIA GPU. CPU works but is slow.
 - Python 3.11 or 3.12 and [uv](https://docs.astral.sh/uv/) (`brew install uv`)
-- A Hugging Face account, to download the small model (~2 GB, first run only)
+- A Hugging Face account and about 4 GB of disk, for the small model's weights (~3 GB, downloaded once)
+
+The **small model is required** for normal use: adding, retaking, varying and punching in all run on it. Without it, the server and UI still start, but only the paid large model can generate.
 
 ## API keys
 
@@ -27,7 +29,7 @@ Built at Music Hackspace London (5–6 Dec 2026) for the Stability AI challenge.
 | `STABILITY_API_KEY` | The **large** model (optional: without it, everything uses small) | [platform.stability.ai](https://platform.stability.ai/account/keys) |
 | `ANTHROPIC_API_KEY` | The **bandleader** chat (optional: buttons and manual layers work without it) | Run `ant auth login`, or create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 
-Put them in a `.env` file in the project folder (see setup step 4). `.env` is git-ignored, so **never commit it or paste keys into code**.
+Put them in a `.env` file in the project folder (see setup step 5). `.env` is git-ignored, so **never commit it or paste keys into code**.
 
 ## Setup
 
@@ -45,7 +47,10 @@ uv pip install -e ./stable-audio-3
 #    https://huggingface.co/stabilityai/stable-audio-3-small-music  then log in:
 uvx --from huggingface_hub hf auth login
 
-# 4. Keys
+# 4. Download the small model now (~3 GB, once) rather than on your first click
+uv run python -c "from stable_audio_3 import StableAudioModel; StableAudioModel.from_pretrained('small-music'); print('model ready')"
+
+# 5. Keys
 cp .env.example .env     # then open .env and paste your keys after the = signs
 ```
 
@@ -64,7 +69,7 @@ MAX_LARGE_GENERATIONS=25
 uv run uvicorn app.server:app --port 8000
 ```
 
-Open **http://localhost:8000**. The first start loads the model (a few seconds, plus a one-off download).
+Open **http://localhost:8000**. On each start the server loads the model into memory in the background (about 5 s); the first layer after that takes about 1 s. The weights are already on disk from setup step 4, so nothing downloads.
 
 ## Use
 
