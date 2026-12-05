@@ -102,6 +102,57 @@ The [Grooves](https://github.com/alex-milanov/grooves) sequencer can be the fron
 cd grooves && pnpm install && pnpm start:local    # http://localhost:37852
 ```
 
+## Examples
+
+### Building a band in five clicks
+
+Violin loop in A minor, 100 BPM, 4 bars, genre **folk**:
+
+| You do | Overdub sends Stable Audio | Hears your playing? |
+|---|---|---|
+| **+ drums** | `TrackType: Instrument, Genre: folk, a tight, punchy acoustic drum kit track, steady groove, in A minor 100 BPM` | No (text only) |
+| **+ bass** | `TrackType: Instrument, Genre: folk, a warm electric bass track, round tone, locked to the groove, in A minor 100 BPM` | Yes, re-voices your violin |
+| Type **cello**, sound *"bowed, legato, warm"* | `TrackType: Instrument, Genre: folk, bowed, legato, warm, in A minor 100 BPM` | Yes |
+| **~** on the bass | Same prompt, starting from the bass itself | A close variation |
+| Click **bar 4** of the drums | Inpaints bar 4 only, the rest stays | — |
+
+### Talking to the bandleader
+
+| You say | What Claude does |
+|---|---|
+| "build a band" | `add_layer` drums, then bass, then keys, each on small |
+| "make the bass funkier" | `regenerate_layer(bass, "a funky slap bass track, tight and dry")` |
+| "the keys are a bit busy" | `regenerate_layer(keys, variation=0.3)`, a nudge, not a new part |
+| "drum fill in the last bar" | `punch_in(drums, bar_from=4, description="a drum fill with toms")` |
+| "drums down a bit, mute the pad" | `set_layer(drums, gain_db=-8)` and `set_layer(pad, muted=true)`, no regeneration |
+| "make it lo-fi" | `set_style("lo-fi")`, then new layers use `Genre: lo-fi` |
+| "polish the bass" | `regenerate_layer(bass, tier="large")`, the only time it spends money |
+
+Each reply is one or two sentences, plus the list of actions taken.
+
+### Using the API directly
+
+Layers can be addressed by id or by name (`bass`, `drums`).
+
+```bash
+# send your loop (WAV) with its tempo and length
+curl -F file=@my-loop.wav -F bpm=100 -F bars=4 -F beats_per_bar=4 localhost:8000/api/input
+
+# add a layer, then redo bar 3 of it
+curl -H 'Content-Type: application/json' -d '{"instrument":"bass"}' localhost:8000/api/layers
+curl -H 'Content-Type: application/json' -d '{"bar_from":3}' localhost:8000/api/layers/bass/punch
+
+# a close variation, or a polished take on the large model
+curl -H 'Content-Type: application/json' -d '{"variation":0.3}' localhost:8000/api/layers/bass/regenerate
+curl -H 'Content-Type: application/json' -d '{"tier":"large"}' localhost:8000/api/layers/bass/regenerate
+
+# ask the bandleader
+curl -H 'Content-Type: application/json' -d '{"message":"make the drums half as busy"}' localhost:8000/api/chat
+
+# download the mix (4 loops)
+curl -o mix.wav localhost:8000/api/export
+```
+
 ## How it works
 
 | File | Role |
