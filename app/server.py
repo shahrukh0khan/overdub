@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
-from fastapi import FastAPI, File, HTTPException, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
@@ -116,9 +116,10 @@ def warm():
 
 
 @app.post("/api/input")
-async def upload_input(file: UploadFile = File(...)):
+async def upload_input(file: UploadFile = File(...), bpm: Optional[float] = Form(None),
+                       bars: Optional[int] = Form(None), beats_per_bar: Optional[int] = Form(None)):
     data = await file.read()
-    band.set_input(data)
+    band.set_input(data, bpm, bars, beats_per_bar)
     return band.state()
 
 

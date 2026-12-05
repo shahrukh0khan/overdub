@@ -141,9 +141,22 @@ class Band:
 
     # ---------- your playing ----------
 
-    def set_input(self, wav: bytes) -> Layer:
+    def set_input(self, wav: bytes, bpm: float | None = None, bars: int | None = None,
+                  beats_per_bar: int | None = None) -> Layer:
+        """Set the player's loop. External front ends (e.g. Grooves) pass their own tempo
+        and metre; bars are inferred from the audio length when not given. A tempo or
+        length change clears the AI layers, which no longer fit."""
         audio = read_wav(wav)
         with self._lock:
+            if bpm or beats_per_bar or bars:
+                bpm = float(bpm or self.s.bpm)
+                bpb = int(beats_per_bar or self.s.beats_per_bar)
+                bar_s = bpb * 60.0 / bpm
+                bars = int(bars or max(1, round(audio.shape[1] / SR / bar_s)))
+                if (bpm, bars, bpb) != (self.s.bpm, self.s.bars, self.s.beats_per_bar):
+                    self.s.layers = [l for l in self.s.layers if l.source == "you"]
+                    self.s.bpm, self.s.bars, self.s.beats_per_bar = bpm, bars, bpb
+                    self.s.key = None
             audio = A.tile_to(audio, self.s.loop_n)
             peak = np.abs(audio).max()
             if peak > 0:
