@@ -89,6 +89,10 @@ class SetLayer(BaseModel):
     muted: Optional[bool] = None
 
 
+class AutoNext(BaseModel):
+    max_layers: int = Field(5, ge=1, le=8)
+
+
 class Chat(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
 
@@ -165,6 +169,13 @@ def chat(body: Chat):
         log.exception("agent failed")
         raise HTTPException(500, f"agent error: {e}")
     return {**out, "session": band.state()}
+
+
+@app.post("/api/auto/next")
+def auto_next(body: AutoNext):
+    """Auto band: measure the mix, pick the next instrument (Claude, else rules), add it."""
+    from .auto import next_layer
+    return {**next_layer(band, body.max_layers), "session": band.state()}
 
 
 @app.get("/api/export")

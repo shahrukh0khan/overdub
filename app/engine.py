@@ -104,6 +104,36 @@ GENRE_PRESETS = {
 }
 
 
+# Common names for each role, so "timpani" counts as percussion (and plays text-only like it).
+ROLE_ALIASES = {
+    "drums": ("drum", "kit", "breakbeat"),
+    "bass": ("contrabass",),
+    "keys": ("piano", "organ", "rhodes", "clavinet", "harpsichord", "vibraphone", "celesta", "synth chords"),
+    "pad": ("drone", "atmosphere", "texture"),
+    "lead": ("flute", "sax", "clarinet", "oboe", "bassoon", "trumpet", "horn", "whistle", "melody"),
+    "guitar": ("ukulele", "banjo", "mandolin", "harp"),
+    "strings": ("violin", "viola", "cello", "fiddle", "quartet"),
+    "percussion": ("timpani", "cajon", "bodhran", "shaker", "conga", "bongo", "tabla", "tambourine",
+                   "triangle", "glockenspiel", "marimba", "xylophone"),
+}
+
+
+def role_of(instrument: str) -> str | None:
+    """The role an instrument name fills ("double bass" -> "bass", "timpani" -> "percussion")."""
+    key = (instrument or "").strip().lower().rstrip("0123456789").rstrip(" -")
+    if not key:
+        return None
+    if key.endswith(("drum", "drums")):  # "bass drum", "snare drum"
+        return "drums"
+    for name in PRESETS:  # role words first: "double bass" is bass
+        if name in key or key in name:
+            return name
+    for name, words in ROLE_ALIASES.items():
+        if any(w in key for w in words):
+            return name
+    return None
+
+
 def preset_for(instrument: str, style: str = "") -> tuple[str, str] | None:
     """(description, follow) for a known instrument, in the session genre's version if
     there is one. style can be free text: "dark classical" uses the classical presets."""
@@ -330,8 +360,9 @@ class Band:
         preset = preset_for(instrument, self.s.style)
         if not description.strip() and preset:
             description = preset[0]
-        if follow not in FOLLOW:
-            follow = preset[1] if preset else "input"
+        if follow not in FOLLOW:  # an unlisted name follows like its role (timpani: text only)
+            role = role_of(instrument)
+            follow = preset[1] if preset else (PRESETS[role][1] if role else "input")
         with self._lock:  # snapshot what we need, then release
             prompt = self.build_prompt(instrument, description)
             init = self._conditioning(follow)
@@ -440,6 +471,12 @@ class Band:
             self.s.layers.clear()
             self.s.key, self.s.key_source = None, "auto"
             self.s.chords, self.s.feel = [], ""
+
+    def mix_now(self) -> np.ndarray:
+        """Everything audible right now (unmuted layers at their levels), one loop long."""
+        with self._lock:
+            pool = [(l.audio, l.gain) for l in self.s.layers if l.gain > 0]
+            return A.mix(pool, self.s.loop_n) if pool else np.zeros((2, self.s.loop_n), np.float32)
 
     def export_mix(self) -> Path:
         with self._lock:

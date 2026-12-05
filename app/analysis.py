@@ -177,3 +177,51 @@ def _stereo(mono: np.ndarray) -> np.ndarray:
     if peak > 0:
         mono = mono * (0.8 / peak)
     return np.stack([mono, mono]).astype(np.float32)
+
+
+def mix_profile(audio: np.ndarray, bpm: float, beats_per_bar: int = 4) -> dict:
+    """What the current mix has and lacks, as numbers plus plain-language gaps, so an
+    arranger that can't hear (Claude, or the fallback rules) can pick the next part."""
+    import librosa
+
+    mono = audio.mean(0) if audio.ndim > 1 else audio
+    if not np.any(mono):
+        return {"low_pct": 0, "mid_pct": 0, "high_pct": 0, "beat_strength": 0.0,
+                "onsets_per_beat": 0.0, "sustain": 0.0, "gaps": ["the mix is silent"]}
+    S = np.abs(librosa.stft(mono, n_fft=4096, hop_length=1024)) ** 2
+    f = librosa.fft_frequencies(sr=SR, n_fft=4096)
+    tot = S.sum() + 1e-12
+    low = 100 * S[f < 200].sum() / tot
+    mid = 100 * S[(f >= 200) & (f < 2000)].sum() / tot
+    high = 100 * S[f >= 2000].sum() / tot
+
+    hop = 512
+    env = librosa.onset.onset_strength(y=mono, sr=SR, hop_length=hop)
+    beat_frames = SR * 60.0 / bpm / hop
+    n_beats = max(1, int(len(env) / beat_frames))
+    on = [env[int(round(k * beat_frames))] for k in range(n_beats) if int(round(k * beat_frames)) < len(env)]
+    off = [env[int(round((k + 0.5) * beat_frames))] for k in range(n_beats)
+           if int(round((k + 0.5) * beat_frames)) < len(env)]
+    beat_strength = float(np.mean(on) / (np.mean(env) + 1e-9)) if on else 0.0
+    onsets = librosa.onset.onset_detect(onset_envelope=env, sr=SR, hop_length=hop)
+    onsets_per_beat = len(onsets) / n_beats
+
+    rms = librosa.feature.rms(y=mono, hop_length=hop)[0]
+    sustain = float(np.mean(rms > 0.3 * rms.max()))
+
+    gaps = []
+    if low < 12:
+        gaps.append("little low end (nothing holding the bottom)")
+    if beat_strength < 1.4:
+        gaps.append("no clear beat on the pulse")
+    if mid < 35:
+        gaps.append("thin in the middle (no chords or harmony)")
+    if sustain < 0.5:
+        gaps.append("lots of gaps, no sustained part")
+    if onsets_per_beat > 2.5:
+        gaps.append("already rhythmically busy")
+    if high < 4:
+        gaps.append("little top end or shimmer")
+    return {"low_pct": round(low), "mid_pct": round(mid), "high_pct": round(high),
+            "beat_strength": round(beat_strength, 2), "onsets_per_beat": round(onsets_per_beat, 2),
+            "sustain": round(sustain, 2), "gaps": gaps}
