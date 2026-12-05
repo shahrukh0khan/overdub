@@ -33,6 +33,20 @@ Put them in a `.env` file in the project folder (see setup step 5). `.env` is gi
 
 ## Setup
 
+### Model licence (one time, about 2 minutes)
+
+The small model is gated on Hugging Face. Do this first:
+
+1. Create a free account at [huggingface.co](https://huggingface.co/join).
+2. Open [stabilityai/stable-audio-3-small-music](https://huggingface.co/stabilityai/stable-audio-3-small-music), fill in the short form (name, email, country, organisation, intended use; the marketing checkbox is optional) and click **Agree**. Access is granted straight away.
+   - You're agreeing to the **Stability AI Community Licence** and the **Gemma Terms of Use** (the bundled text encoder). Read them on that page, especially if you plan commercial use.
+3. Create an access token at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens): type **Read** is enough. Paste it when `hf auth login` asks.
+   - The token is saved in `~/.cache/huggingface/token`, outside this project, so it never ends up in git.
+
+If setup step 4 fails with a 401 or 403 error, the licence wasn't accepted on the same account as the token.
+
+### Install
+
 ```bash
 # 1. Get the code
 git clone https://github.com/shahrukh0khan/overdub && cd overdub
@@ -43,9 +57,8 @@ uv venv --python 3.12
 uv sync
 uv pip install -e ./stable-audio-3
 
-# 3. Hugging Face: accept the licence at
-#    https://huggingface.co/stabilityai/stable-audio-3-small-music  then log in:
-uvx --from huggingface_hub hf auth login
+# 3. Hugging Face login (after accepting the licence above)
+uvx --from huggingface_hub hf auth login     # paste a Read token when asked
 
 # 4. Download the small model now (~3 GB, once) rather than on your first click
 uv run python -c "from stable_audio_3 import StableAudioModel; StableAudioModel.from_pretrained('small-music'); print('model ready')"
