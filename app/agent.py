@@ -55,7 +55,7 @@ def _tools(band: Band):
 
         Args:
             instrument: Short instrument name, e.g. "bass", "drums", "rhodes", "strings".
-            description: Stable Audio style, e.g. "a warm fingerstyle upright bass track, walking, jazzy". Use "" to get the tuned preset for common instruments.
+            description: Stable Audio style, e.g. "a warm fingerstyle upright bass track, walking, jazzy". Use "" to get the tuned preset for common instruments (it matches the session genre, e.g. classical bass = double bass).
             tier: "small" (default, local, free) or "large" (API, costs money; polish only).
             follow: "input", "mix" or "none" — what the new part listens to. Omit to use the instrument's preset (drums/pads: none, melodic: input).
             strength: 0.6-0.95 when following audio (0.82 is a good default); lower stays closer to the source.

@@ -110,11 +110,13 @@ Violin loop in A minor, 100 BPM, 4 bars, genre **folk**:
 
 | You do | Overdub sends Stable Audio | Hears your playing? |
 |---|---|---|
-| **+ drums** | `TrackType: Instrument, Genre: folk, a tight, punchy acoustic drum kit track, steady groove, in A minor 100 BPM` | No (text only) |
-| **+ bass** | `TrackType: Instrument, Genre: folk, a warm electric bass track, round tone, locked to the groove, in A minor 100 BPM` | Yes, re-voices your violin |
+| **+ drums** | `TrackType: Instrument, Genre: folk, a brushed drum kit and cajon track, gentle folk groove, in A minor 100 BPM` | No (text only) |
+| **+ bass** | `TrackType: Instrument, Genre: folk, an upright double bass track, plucked, warm, folk, in A minor 100 BPM` | Yes, re-voices your violin |
 | Type **cello**, sound *"bowed, legato, warm"* | `TrackType: Instrument, Genre: folk, bowed, legato, warm, in A minor 100 BPM` | Yes |
 | **~** on the bass | Same prompt, starting from the bass itself | A close variation |
 | Click **bar 4** of the drums | Inpaints bar 4 only, the rest stays | — |
+
+The quick buttons pick a sound that suits the genre: in **classical**, + bass is a bowed double bass and + drums is timpani; with no genre you get the pop versions (electric bass, drum kit). Typing your own sound always wins.
 
 ### Talking to the bandleader
 

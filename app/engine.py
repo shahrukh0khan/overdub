@@ -12,13 +12,13 @@ import numpy as np
 import soundfile as sf
 
 from . import audio as A
-from .backends import SR, GenRequest, Tiers, read_wav
+from .backends import SR, GenRequest, Tiers, read_wav, tile_to
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 DATA.mkdir(exist_ok=True)
 
 TIERS = ("small", "large")
-GENRES = ("lo-fi", "funk", "house", "jazz", "rock", "ambient")
+GENRES = ("folk", "classical", "lo-fi", "funk", "house", "jazz", "rock", "ambient")
 
 # Default sound per common instrument (Stable Audio prompt-guide style), and what it
 # should listen to. Tuned at the 15:00 listening tests.
@@ -34,11 +34,87 @@ PRESETS = {
 }
 
 
-def preset_for(instrument: str) -> tuple[str, str] | None:
+# Genre versions of the presets: same instrument role and follow mode, a sound that fits
+# the genre (classical "bass" is a double bass, not an electric bass). Missing entries
+# fall back to PRESETS.
+GENRE_PRESETS = {
+    "classical": {
+        "drums": "an orchestral percussion track, timpani and bass drum, soft rolls and accents",
+        "bass": "a double bass track, bowed arco, warm and woody, chamber orchestra",
+        "keys": "a grand piano track, classical, flowing arpeggios, concert hall",
+        "pad": "a string orchestra track, soft sustained chords, slow swells",
+        "lead": "a solo flute track, lyrical classical melody",
+        "guitar": "a classical nylon-string guitar track, fingerpicked arpeggios",
+        "strings": "a chamber string quartet track, legato, expressive",
+        "percussion": "an orchestral percussion track, triangle and soft cymbal swells",
+    },
+    "folk": {
+        "drums": "a brushed drum kit and cajon track, gentle folk groove",
+        "bass": "an upright double bass track, plucked, warm, folk",
+        "keys": "an upright piano track, simple warm chords, folk",
+        "pad": "a harmonium track, warm sustained drone",
+        "lead": "a tin whistle track, lilting folk melody",
+        "guitar": "an acoustic steel-string guitar track, strummed, folk",
+        "strings": "a fiddle and cello track, warm folk ensemble",
+        "percussion": "a bodhran and tambourine track, light folk groove",
+    },
+    "jazz": {
+        "drums": "a jazz drum kit track, brushes on snare, swinging ride cymbal",
+        "bass": "an upright double bass track, walking bass line, jazzy",
+        "keys": "a jazz piano track, swinging comping chords",
+        "pad": "a vibraphone track, soft sustained jazz chords",
+        "lead": "a tenor saxophone track, smooth melodic jazz phrases",
+        "guitar": "a hollow-body jazz guitar track, mellow chord comping",
+    },
+    "lo-fi": {
+        "drums": "a dusty lo-fi hip hop drum track, laid-back boom bap, vinyl crackle",
+        "bass": "a mellow round bass track, lo-fi, soft and warm",
+        "keys": "a lo-fi electric piano track, warm, slightly detuned, tape saturation",
+        "guitar": "a lo-fi clean electric guitar track, jazzy chords, tape warmth",
+    },
+    "funk": {
+        "drums": "a tight funk drum kit track, syncopated, ghost notes on snare",
+        "bass": "a funky slap bass track, tight and dry",
+        "keys": "a clavinet track, funky rhythmic stabs",
+        "lead": "a brass section track, punchy funk stabs",
+        "guitar": "a funk electric guitar track, choppy muted sixteenth-note strumming",
+    },
+    "house": {
+        "drums": "a four-on-the-floor house drum track, punchy kick, crisp hi-hats, claps",
+        "bass": "a deep house synth bass track, groovy, sub-heavy",
+        "keys": "a house piano track, uplifting stab chords",
+        "pad": "a warm analog synth pad track, wide, filtered",
+        "lead": "a plucky synth lead track, catchy, house",
+        "percussion": "a house percussion track, shakers and bongos, driving",
+    },
+    "rock": {
+        "drums": "a hard-hitting rock drum kit track, big snare, crash cymbals",
+        "bass": "a driving electric bass track, picked, gritty",
+        "keys": "a rock organ track, overdriven, gritty chords",
+        "lead": "a lead electric guitar track, overdriven, melodic",
+        "guitar": "a distorted electric guitar track, power chords, overdriven",
+    },
+    "ambient": {
+        "drums": "a soft ambient percussion track, sparse, distant, reverb-soaked",
+        "bass": "a deep sub bass drone track, slow, warm",
+        "keys": "a soft felt piano track, sparse notes, lots of reverb",
+        "lead": "an ethereal synth lead track, slow glides, airy",
+        "guitar": "an ambient electric guitar track, swelling notes, long delay and reverb",
+    },
+}
+
+
+def preset_for(instrument: str, style: str = "") -> tuple[str, str] | None:
+    """(description, follow) for a known instrument, in the session genre's version if
+    there is one. style can be free text: "dark classical" uses the classical presets."""
     key = instrument.strip().lower()
-    for name, value in PRESETS.items():
+    style = (style or "").lower()
+    for name, (desc, follow) in PRESETS.items():
         if name in key or key in name:
-            return value
+            for genre, sounds in GENRE_PRESETS.items():
+                if genre in style and name in sounds:
+                    return sounds[name], follow
+            return desc, follow
     return None
 FOLLOW = ("mix", "input", "none")
 
@@ -81,6 +157,7 @@ class Session:
     bars: int = 4
     beats_per_bar: int = 4
     key: Optional[str] = None
+    key_source: str = "auto"  # auto = detected from each take, user = typed, off = cleared by you
     style: str = ""
     chords: list[str] = field(default_factory=list)   # detected per bar from your playing
     feel: str = ""                                      # e.g. "busy rhythm, high register"
@@ -108,7 +185,7 @@ class Band:
         s = self.s
         return {
             "bpm": s.bpm, "bars": s.bars, "beats_per_bar": s.beats_per_bar,
-            "loop_seconds": round(s.loop_seconds, 3), "key": s.key, "style": s.style,
+            "loop_seconds": round(s.loop_seconds, 3), "key": s.key, "key_source": s.key_source, "style": s.style,
             "chords": s.chords, "feel": s.feel,
             "layers": [l.to_json() for l in s.layers],
             "tiers": self.tiers.status(),
@@ -126,7 +203,10 @@ class Band:
             if bars:
                 self.s.bars = int(max(1, min(16, bars)))
             if key is not None:
-                self.s.key = key or None
+                key = key.strip()[:40]
+                if key != (self.s.key or ""):  # the page resends the box on every change
+                    self.s.key = key or None
+                    self.s.key_source = "user" if key else "off"
             if style is not None:
                 self.s.style = style
 
@@ -166,14 +246,12 @@ class Band:
                 if (bpm, bars, bpb) != (self.s.bpm, self.s.bars, self.s.beats_per_bar):
                     self.s.layers = [l for l in self.s.layers if l.source == "you"]
                     self.s.bpm, self.s.bars, self.s.beats_per_bar = bpm, bars, bpb
-                    self.s.key = None
             audio = A.tile_to(audio, self.s.loop_n)
             peak = np.abs(audio).max()
             if peak > 0:
                 audio = audio * (0.9 / peak)
-            key = A.estimate_key(audio)
-            if key and not self.s.key:
-                self.s.key = key
+            if self.s.key_source == "auto":  # re-detect on every take; a typed or cleared key stays
+                self.s.key = A.estimate_key(audio)
             try:  # chords per bar + feel, for the display and the bandleader
                 from .analysis import analyse
                 an = analyse(audio, self.s.bpm, self.s.bars, self.s.beats_per_bar, key_hint=self.s.key)
@@ -226,7 +304,12 @@ class Band:
                   duration: float) -> tuple[np.ndarray, str, float]:
         """Runs WITHOUT the session lock so level/mute/chat stay responsive."""
         backend, used = self.tiers.get(tier)
-        req = GenRequest(prompt=prompt, duration=max(2.0, duration),
+        # Short generations fade out early (the model writes an "ending"): generate at least
+        # two loops / 10 s, with the input repeated to match, and keep the first loop.
+        gen = max(duration, min(120.0, max(10.0, 2 * duration)))
+        if init is not None:
+            init = tile_to(init, int(round(gen * SR)))
+        req = GenRequest(prompt=prompt, duration=gen,
                          init_audio=init, strength=strength if init is not None else 1.0,
                          seed=seed)
         t0 = time.time()
@@ -244,7 +327,7 @@ class Band:
         description = (description or "")[:300]
         strength = float(np.clip(strength, 0.05, 0.95))
         gain_db = float(np.clip(gain_db, -40, 6))
-        preset = preset_for(instrument)
+        preset = preset_for(instrument, self.s.style)
         if not description.strip() and preset:
             description = preset[0]
         if follow not in FOLLOW:
@@ -355,7 +438,7 @@ class Band:
     def clear(self) -> None:
         with self._lock:
             self.s.layers.clear()
-            self.s.key = None
+            self.s.key, self.s.key_source = None, "auto"
             self.s.chords, self.s.feel = [], ""
 
     def export_mix(self) -> Path:
