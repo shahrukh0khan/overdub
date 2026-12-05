@@ -62,8 +62,8 @@ class Config(BaseModel):
 
 class AddLayer(BaseModel):
     instrument: str
-    description: str = ""
-    tier: str = "small"
+    description: Optional[str] = ""
+    tier: Optional[str] = "small"
     follow: Optional[str] = None  # None = preset default for the instrument
     strength: float = 0.82
     gain_db: float = -5.0
@@ -125,7 +125,7 @@ async def upload_input(file: UploadFile = File(...), bpm: Optional[float] = Form
 
 @app.post("/api/layers")
 def add_layer(body: AddLayer):
-    band.add_layer(body.instrument, body.description, body.tier, body.follow,
+    band.add_layer(body.instrument, body.description or "", body.tier or "small", body.follow,
                    body.strength, body.gain_db)
     return band.state()
 
