@@ -401,8 +401,11 @@ class Band:
 
     def regenerate(self, layer_id: str, description: str | None = None,
                    tier: str | None = None, variation: float | None = None,
-                   follow: str | None = None, strength: float | None = None) -> Layer:
-        """variation (0.05-0.6): keep this layer and nudge it. Otherwise a fresh take."""
+                   follow: str | None = None, strength: float | None = None,
+                   tweak: bool = False) -> Layer:
+        """variation (0.05-0.95): keep this layer and nudge it. Otherwise a fresh take.
+        tweak: the description steers this take only; the layer keeps its own, so a later
+        fresh take still knows what it is (tweak words alone carry no instrument)."""
         with self._lock:
             layer = self.find(layer_id)
             if layer.source != "ai":
@@ -426,7 +429,8 @@ class Band:
             self._check_loop(loop_n)
             layer = self.find(layer_id)  # may have been deleted meanwhile -> KeyError
             layer.audio, layer.prompt, layer.tier, layer.seed = audio, prompt, used, seed
-            layer.description, layer.follow = desc, new_follow
+            layer.description = layer.description if tweak else desc
+            layer.follow = new_follow
             if variation is None:
                 layer.strength = s
             layer.version += 1

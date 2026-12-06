@@ -75,6 +75,7 @@ class Regen(BaseModel):
     tier: Optional[str] = None
     variation: Optional[float] = None
     follow: Optional[str] = None
+    tweak: bool = False  # description steers this take only (slot tweak from a front end)
 
 
 class PunchIn(BaseModel):
@@ -139,7 +140,8 @@ def add_layer(body: AddLayer):
 
 @app.post("/api/layers/{layer_id}/regenerate")
 def regenerate(layer_id: str, body: Regen):
-    band.regenerate(layer_id, body.description, body.tier, body.variation, body.follow)
+    band.regenerate(layer_id, body.description, body.tier, body.variation, body.follow,
+                    tweak=body.tweak)
     return band.state()
 
 
