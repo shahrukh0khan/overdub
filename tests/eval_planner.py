@@ -23,6 +23,10 @@ EMPTY = {**BAND, "layers": [{"name": "you", "source": "you"}]}
 # genre/key None means "must not be set"
 CASES = [
     ("add funky drums and a slap bass in D minor", None, EMPTY, dict(intent="add", roles={"drums", "bass"}, genre="funk", key="D minor")),
+    ("funky drums in d minor", None, EMPTY, dict(intent="add", roles={"drums"}, genre="funk", key="D minor")),  # lowercase key
+    ("an ambient pad in the key of f# major", None, EMPTY, dict(intent="add", roles={"pad"}, key="F# major")),
+    ("play it a lower octave", "bass", BAND, dict(intent="tweak", target="bass")),  # "lower" isn't volume
+    ("turn the drums down", "bass", BAND, dict(intent="level", target="drums", gain=-3.0)),
     ("give me a cello", None, BAND, dict(intent="add", roles={"strings"}, genre=None, key=None)),
     ("build a band", None, EMPTY, dict(intent="add", min_layers=2, key=None)),
     ("a jazzy piano and upright bass", None, EMPTY, dict(intent="add", roles={"keys", "bass"}, genre="jazz")),

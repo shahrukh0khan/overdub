@@ -67,6 +67,8 @@ You get the request, the layers that exist (with the selected one, if any), the 
 
 _KEY = re.compile(r"\b([A-G])\s*(#|♯|b|♭|sharp|flat)?\s*(major|minor|maj|min)\b"
                   r"|\bin ([A-G])(#|b)?(m)\b")
+# lowercase, as typed in a chat box: "d minor", "f# major", "in a minor" (but not "a minor change")
+_KEY_LOW = re.compile(r"(?:\b(?:in|key of|key)\s+([a-g])|\b([b-g]))\s*(#|♯|b|♭|sharp|flat)?\s*(major|minor)\b")
 _GENRE_WORDS = {g: [g] for g in GENRES}
 _GENRE_WORDS["lo-fi"] = ["lo-fi", "lofi", "lo fi"]
 _GENRE_WORDS["funk"] = ["funk", "funky"]
@@ -113,6 +115,9 @@ def read_facts(text: str, layer_names: list[str], bars: int) -> Facts:
         else:
             note, acc, mode = m.group(4), m.group(5), "minor"
         f.key = f"{note}{_ACCIDENTAL.get(acc or '', '')} {mode}"
+    elif m := _KEY_LOW.search(text):
+        note = (m.group(1) or m.group(2)).upper()
+        f.key = f"{note}{_ACCIDENTAL.get(m.group(3) or '', '')} {m.group(4)}"
     for g, words in _GENRE_WORDS.items():
         if any(_word(low, w) for w in words):
             f.genre = g
@@ -135,8 +140,11 @@ def read_facts(text: str, layer_names: list[str], bars: int) -> Facts:
     elif re.search(r"\bfirst bar\b", low):
         f.bars = (1, 1)
     m = re.search(r"([+-]?\d+(?:\.\d+)?)\s*db\b", low)
-    down = re.search(r"\b(quieter|softer|lower|down|turn (?:it )?down|less loud)\b", low)
-    up = re.search(r"\b(louder|up|turn (?:it )?up|boost)\b", low)
+    # volume words only: "lower octave", "build it up", "break it down" are not levels
+    down = re.search(r"\b(quieter|softer|less loud|turn (?:\w+ ){0,2}down|(?:volume|level) down"
+                     r"|down a bit|lower (?:the )?(?:volume|level))\b", low)
+    up = re.search(r"\b(louder|boost|turn (?:\w+ ){0,2}up|(?:volume|level) up"
+                   r"|up a bit|raise (?:the )?(?:volume|level))\b", low)
     if m:
         v = abs(float(m.group(1)))
         f.gain_change_db = -v if (down or m.group(1).startswith("-")) else v
