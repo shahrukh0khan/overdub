@@ -131,6 +131,23 @@ async def upload_input(file: UploadFile = File(...), bpm: Optional[float] = Form
     return band.state()
 
 
+@app.post("/api/layers/import")
+async def import_layer(file: UploadFile = File(...), name: Optional[str] = Form(None),
+                       bpm: Optional[float] = Form(None), beats_per_bar: Optional[int] = Form(None)):
+    """Any front-end slot (your recording, a library loop) as an editable layer."""
+    data = await file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "loop too large (max 25 MB)")
+    layer = band.import_layer(data, name or "", bpm, beats_per_bar)
+    return {"layer": layer.to_json(), "session": band.state()}
+
+
+@app.post("/api/layers/{layer_id}/restore")
+def restore_layer(layer_id: str):
+    band.restore(layer_id)
+    return band.state()
+
+
 @app.post("/api/layers")
 def add_layer(body: AddLayer):
     band.add_layer(body.instrument, body.description or "", body.tier or "small", body.follow,

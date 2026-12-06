@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import functools
+import re
 import threading
 import time
 import uuid
@@ -179,6 +180,7 @@ class Layer:
     muted: bool = False
     version: int = 1
     gen_seconds: float = 0.0
+    base: Optional[np.ndarray] = None  # imported from a front-end slot: its original audio
 
     @property
     def gain(self) -> float:
@@ -191,6 +193,7 @@ class Layer:
             "tier": self.tier, "follow": self.follow, "strength": self.strength,
             "gain_db": self.gain_db, "muted": self.muted, "version": self.version,
             "gen_seconds": round(self.gen_seconds, 2),
+            "imported": self.base is not None,
             "url": f"/files/{self.id}.wav?v={self.version}",
         }
 
@@ -320,6 +323,50 @@ class Band:
             self._save(layer)
             return layer
 
+    # ---------- any front-end slot, made editable ----------
+
+    def import_layer(self, wav: bytes, name: str = "", bpm: float | None = None,
+                     beats_per_bar: int | None = None) -> Layer:
+        """A loop from the front end (your recording, a library loop) becomes an editable
+        layer: tweak, vary, redo a bar, polish, or a new take that re-voices it. Its original
+        audio is kept, so restore() can always bring it back."""
+        try:
+            audio = read_wav(wav)
+        except Exception as e:
+            raise ValueError(f"couldn't read that audio ({e.__class__.__name__})") from None
+        if audio.shape[1] < SR // 4:
+            raise ValueError("that loop is too short to edit")
+        with self._lock:
+            if not self.s.layers and bpm:  # first thing in the session: its tempo and length
+                bpb = int(np.clip(beats_per_bar or self.s.beats_per_bar, 1, 12))
+                self.s.bpm = float(np.clip(bpm, 40, 220))
+                self.s.beats_per_bar = bpb
+                bar_s = bpb * 60.0 / self.s.bpm
+                self.s.bars = int(np.clip(round(audio.shape[1] / SR / bar_s), 1, 16))
+            audio = A.tile_to(audio, self.s.loop_n)
+            if self.s.key_source == "auto" and not self.s.key:
+                self.s.key = A.estimate_key(audio)
+            label = re.sub(r"\.(wav|mp3|ogg|flac|aif+)$", "", (name or "").strip(), flags=re.I)[:40]
+            layer = Layer(id=_id(), name=self._unique_name(label or "loop"), source="ai",
+                          audio=audio, base=audio.copy(), tier="original", follow="none",
+                          description="the same instrument playing the same part", strength=0.7)
+            self.s.layers.append(layer)
+            self._save(layer)
+            self._note(f"imported {layer.name} for editing")
+            return layer
+
+    def restore(self, layer_id: str) -> Layer:
+        """An imported layer back to the audio it came in with."""
+        with self._lock:
+            layer = self.find(layer_id)
+            if layer.base is None:
+                raise ValueError(f"{layer.name} was generated here, so it has no original")
+            layer.audio, layer.tier = layer.base.copy(), "original"
+            layer.version += 1
+            self._save(layer)
+            self._note(f"restored {layer.name}")
+            return layer
+
     # ---------- AI layers ----------
 
     def build_prompt(self, instrument: str, description: str) -> str:
@@ -425,6 +472,9 @@ class Band:
                 # a variation starts from this layer's own audio, but the layer keeps its follow
                 # mode, so a later fresh take still listens to the same thing (drums: nothing)
                 init, s, new_follow = layer.audio.copy(), float(np.clip(variation, 0.05, 0.95)), layer.follow
+            elif layer.base is not None:
+                # imported: a new take re-voices the original (same notes and rhythm, new sound)
+                init, s, new_follow = layer.base.copy(), strength if strength is not None else layer.strength, layer.follow
             else:
                 new_follow = follow if follow in FOLLOW else (layer.follow if layer.follow in FOLLOW else "input")
                 s = strength if strength is not None else layer.strength

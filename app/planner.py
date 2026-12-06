@@ -57,7 +57,7 @@ class Plan(BaseModel):
 SYSTEM = """You turn a musician's request into a plan for Overdub, a live looper that adds instrument layers with Stable Audio 3. You only plan; code runs the plan.
 
 You get the request, the layers that exist (with the selected one, if any), the current genre, key and bar count.
-- A request about the selected layer (or a layer it names) is a slot intent: tweak (how it plays or sounds: "more plucked", "busier", "darker"), new_part (a different part or instrument for it), redo_bars ("redo bar 2"), level ("quieter", "-3 dB", "mute"), remove, polish ("polish", "make it sound pro").
+- A request about the selected layer (or a layer it names) is a slot intent: tweak (how it plays or sounds: "more plucked", "busier", "darker"), new_part (a different part or instrument for it), redo_bars ("redo bar 2"), level ("quieter", "-3 dB", "mute"), remove (also "back to the original", "restore": an imported loop is restored, never deleted), polish ("polish", "make it sound pro").
 - "add"/"with"/new instruments, or no layer selected, is add: one entry per instrument. "Build a band" = a small band that suits the genre (e.g. drums, bass, keys). Never repeat a role that already exists unless asked.
 - Descriptions follow Stable Audio's style for ONE isolated instrument: "a <instrument> track, <playing style>, <tone>". Use "" when the request gives no detail (a tuned preset is used).
 - genre and key: fill them ONLY when the words state them ("funky" counts as funk, "jazzy" as jazz). Never guess a key from a mood.
@@ -167,7 +167,7 @@ def rules_plan(text: str, session: dict, selected: Optional[str]) -> Plan:
     f = read_facts(text, names, session.get("bars", 4))
     target = f.target or selected
     taken = {role_of(n) for n in names}
-    if target and re.search(r"\b(remove|delete|drop|get rid of)\b", low):
+    if target and re.search(r"\b(remove|delete|drop|get rid of|restore|original|undo)\b", low):
         return Plan(intent="remove", target=target)
     if target and re.search(r"\bpolish|sound pro|large model\b", low):
         return Plan(intent="polish", target=target)
@@ -310,8 +310,11 @@ def run(band: Band, plan: Plan, text: str, tweak_amount: float = TWEAK_DEFAULT) 
         l = band.set_layer(t, gain, plan.muted)
         done.append(f"{l.name}: {'muted' if l.muted else f'{l.gain_db:+.0f} dB'}")
     elif plan.intent == "remove":
-        band.remove(t)
-        done.append(f"removed {t}")
+        if band.find(t).base is not None:  # your own loop: never delete it, put the original back
+            done.append(f"{band.restore(t).name}: back to the original")
+        else:
+            band.remove(t)
+            done.append(f"removed {t}")
     elif plan.intent == "polish":
         l = band.regenerate(t, tier="large", variation=POLISH_STRENGTH)
         done.append(f"polished {l.name} ({l.tier})")

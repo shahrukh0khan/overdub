@@ -110,7 +110,8 @@ On the **Loops** screen:
 
 1. Click **Overdub** in the header. The Overdub window opens in the side pane's **Chat** tab.
 2. Type into the prompt box at the bottom. With nothing recorded, the first layer is generated from your words at Grooves' tempo.
-3. Select an AI slot to change it: type to it ("more plucked", "redo bar 2", "-3 dB", "polish"), or use its buttons: **take** (new take), **vary**, **polish** (large model), **redo bar**, remove. The keep↔change slider sets how far a tweak may move.
+3. Select any slot to change it: type to it ("more plucked", "redo bar 2", "-3 dB", "polish"), or use its buttons: **take** (new take), **vary**, **polish** (large model), **redo bar**, remove. The keep↔change slider sets how far a tweak may move.
+   - Your own slots (a recording, a library loop) work too: the first edit sends the loop to the backend (`POST /api/layers/import`) and the result replaces it in place. A new take re-voices it ("make it a cello" keeps your notes). Your loop is never deleted from Overdub: **↺ original** (or "back to the original", or "remove it") restores it.
 4. **▶ auto mode** adds an instrument, lets the loop play twice, then adds the next (up to 5). Turn it on before you have a loop and it starts as soon as any slot has one, including an AI one.
 5. The window's title bar has maximise, pop out (an always-on-top window) and a power button that switches Overdub off.
 
@@ -194,7 +195,7 @@ curl -o mix.wav localhost:8000/api/export
 | `static/` | Built-in browser looper: sample-accurate Web Audio playback and mic recording |
 | `tests/eval_planner.py` | The planner test set |
 
-Main endpoints: `POST /api/input` (your loop, as WAV), `POST /api/prompt`, `POST /api/layers`, `POST /api/layers/{id}/regenerate`, `POST /api/layers/{id}/punch`, `PATCH`/`DELETE /api/layers/{id}`, `POST /api/auto/next`, `POST /api/chat`, `POST /api/reset`, `GET /api/session`.
+Main endpoints: `POST /api/input` (your loop, as WAV), `POST /api/prompt`, `POST /api/layers/import` and `/api/layers/{id}/restore` (edit any front-end slot), `POST /api/layers`, `POST /api/layers/{id}/regenerate`, `POST /api/layers/{id}/punch`, `PATCH`/`DELETE /api/layers/{id}`, `POST /api/auto/next`, `POST /api/chat`, `POST /api/reset`, `GET /api/session`.
 
 ## Security notes
 
