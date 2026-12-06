@@ -101,8 +101,8 @@ def _claude(profile: dict, st: dict, roles: set[str]) -> Pick:
 def next_layer(band: Band, max_layers: int = 5) -> dict:
     """Pick and add the next instrument. Returns what happened, for the UI."""
     st = band.state()
-    if not any(l["source"] == "you" for l in st["layers"]):
-        raise ValueError("record a loop first")
+    if not st["layers"]:  # a recorded loop or a first AI layer
+        raise ValueError("record a loop or add a first layer")
     ai = [l for l in st["layers"] if l["source"] == "ai"]
     if len(ai) >= max_layers:
         return {"done": True, "reason": f"the band has {len(ai)} layers"}

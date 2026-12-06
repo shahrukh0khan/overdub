@@ -342,6 +342,8 @@ class Band:
             return None
         if follow == "input":
             pool = [l for l in s.layers if l.source == "you"]
+            if not pool:  # nothing recorded yet: follow the AI layers already playing
+                pool = [l for l in s.layers if l is not exclude]
         else:
             pool = [l for l in s.layers if l is not exclude]
         pool = [(l.audio, max(l.gain, 0.0)) for l in pool if l.gain > 0]
@@ -397,6 +399,10 @@ class Band:
                           strength=strength, seed=seed, gain_db=gain_db, gen_seconds=dt)
             self.s.layers.append(layer)
             self._save(layer)
+            # nothing recorded and key on auto: take the key from the first pitched layer
+            if (self.s.key_source == "auto" and not self.s.key
+                    and not any(l.source == "you" for l in self.s.layers) and follow != "none"):
+                self.s.key = A.estimate_key(layer.audio)
             self._note(f"added {layer.name} ({used}, {dt:.1f}s)")
             return layer
 
