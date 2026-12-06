@@ -257,7 +257,8 @@ class Band:
                     self.s.key = key or None
                     self.s.key_source = "user" if key else "off"
             if style is not None:
-                self.s.style = style
+                style = style.strip()[:60]
+                self.s.style = "" if style.lower() in ("no genre", "none", "off") else style
 
     def _check_loop(self, loop_n: int) -> None:
         """Called on commit: the loop may have changed (new tempo/length) while generating."""
