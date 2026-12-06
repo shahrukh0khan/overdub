@@ -10,7 +10,7 @@ Grooves & Vibes
 
 **Tagline**
 
-Play a loop or type one, and an AI band joins in that you direct in plain words
+Play a loop. Get a band. Direct it in plain words.
 
 **Challenge tracks**
 
