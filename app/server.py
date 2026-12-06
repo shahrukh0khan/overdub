@@ -173,6 +173,30 @@ def chat(body: Chat):
     return {**out, "session": band.state()}
 
 
+class Prompt(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    selected: Optional[str] = None       # layer id or name of the selected AI slot
+    tweak_amount: float = Field(0.55, ge=0.45, le=0.65)
+    plan_only: bool = False              # tests: return the plan without generating
+
+
+@app.post("/api/prompt")
+def prompt(body: Prompt):
+    """One prompt box: Claude plans, code checks the plan against the words, code runs it."""
+    from .planner import make_plan, run
+    st = band.state()
+    selected = None
+    if body.selected:
+        try:
+            selected = band.find(body.selected).name
+        except KeyError:
+            selected = None
+    out = make_plan(body.text, st, selected)
+    actions = [] if body.plan_only else run(band, out["plan"], body.text, body.tweak_amount)
+    return {"plan": out["plan"].model_dump(exclude_none=True), "by": out["by"], "checks": out["checks"],
+            "plan_seconds": out["plan_seconds"], "actions": actions, "session": band.state()}
+
+
 @app.post("/api/auto/next")
 def auto_next(body: AutoNext):
     """Auto band: measure the mix, pick the next instrument (Claude, else rules), add it."""
