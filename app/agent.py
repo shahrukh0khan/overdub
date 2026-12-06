@@ -22,6 +22,7 @@ How the loop works
 Model tiers — use the least compute that does the job
 - small: local and free, about 1 second. Use it for everything by default: adding, swapping, tweaking.
 - large: Stable Audio 3.0 Large via API, slower and costs money per take. Use it only when the musician explicitly asks to polish, finalise or make a layer sound pro, and only on the layers they mean. Never for experiments, and never re-render the whole band unless asked.
+- Polishing = regenerate_layer(layer, tier="large", variation=0.4): the large model re-renders that layer's own take, so the notes stay and only the sound improves. A large take without variation writes a new part; do that only if they ask for a new part on the large model. Polish doesn't fix wrong notes: if a part is wrong, tweak or regenerate it on small first.
 If large is unavailable the system falls back to small; report the tier that was actually used.
 
 Tweaking
@@ -75,7 +76,7 @@ def _tools(band: Band):
             layer: Layer id or name, e.g. "bass".
             description: New sound description (omit to keep the current one).
             tier: "small" (default) or "large" (polish only, costs money).
-            variation: 0.05-0.6 to nudge the existing audio (small tweaks). Omit for a fresh take.
+            variation: 0.05-0.6 to nudge the existing audio (small tweaks); 0.4 with tier="large" to polish. Omit for a fresh take.
             follow: "mix", "input" or "none" for a fresh take.
         """
         l = band.regenerate(layer, description, tier, variation, follow)
