@@ -1,13 +1,14 @@
 # Overdub
 
-**Play a loop. An AI band joins in one instrument at a time, and you can talk to it.**
+**Play a loop, or type one. An AI band joins in one instrument at a time, and you tell it what to change in plain words.**
 
 Built at Music Hackspace London (5–6 Dec 2026) for the Stability AI challenge.
 
-- Record a loop on any instrument. Overdub adds drums, bass, keys and more on top with **Stable Audio 3**, all in time with your loop.
-- Melodic parts follow your own playing. Drums and pads follow your key, tempo and genre.
-- Ask the **Claude bandleader** for things like "make the bass funkier" or "redo bar 3 of the drums with a fill".
-- Click any bar of a layer to redo just that bar (punch-in).
+- Record a loop on any instrument, or start from nothing by typing a first layer. Overdub adds drums, bass, keys and more with **Stable Audio 3**, all in time with the loop.
+- Melodic parts follow your own playing (or, with nothing recorded, the layers already playing). Drums and pads follow your key, tempo and genre.
+- **One prompt box**: "funky drums and a slap bass in D minor", or with a layer selected, "more plucked", "redo bar 2", "-3 dB". Claude turns the words into a plan, code checks the plan against your words, and code runs it.
+- Redo any single bar of a layer (punch-in), polish a layer on the large model, or let **auto mode** build the band one layer at a time.
+- Front end: the [Grooves](https://github.com/shahrukh0khan/grooves) sequencer, where Overdub is an add-on (see [With Grooves](#with-grooves)). A simpler built-in browser looper is included too.
 
 | Model | Where it runs | Speed / cost | Used for |
 |---|---|---|---|
@@ -27,7 +28,7 @@ The **small model is required** for normal use: adding, retaking, varying and pu
 | Key | Needed for | Where to get it |
 |---|---|---|
 | `STABILITY_API_KEY` | The **large** model (optional: without it, everything uses small) | [platform.stability.ai](https://platform.stability.ai/account/keys) |
-| `ANTHROPIC_API_KEY` | The **bandleader** chat (optional: buttons and manual layers work without it) | Run `ant auth login`, or create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| `ANTHROPIC_API_KEY` | Claude reading the prompt box, and auto mode's instrument picks (optional: without it, code reads simple prompts and auto mode follows rules) | Run `ant auth login`, or create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 
 Put them in a `.env` file in the project folder (see setup step 5). `.env` is git-ignored, so **never commit it or paste keys into code**.
 
@@ -86,6 +87,8 @@ Open **http://localhost:8000**. On each start the server loads the model into me
 
 ## Use
 
+These steps are for the built-in looper at :8000. With Grooves, see [With Grooves](#with-grooves).
+
 1. Set **BPM**, **bars** and optionally a **genre**. Put headphones on, so the band doesn't leak into your mic.
 2. Press **●**, play through the one-bar count-in, then play your loop. The loop's detected key and chords appear.
 3. Add instruments with the quick buttons, or type one ("cello", "slap bass").
@@ -95,12 +98,21 @@ Open **http://localhost:8000**. On each start the server loads the model into me
 
 ### With Grooves
 
-The [Grooves](https://github.com/alex-milanov/grooves) sequencer can be the front end instead. Its `overdub-integration` branch adds a **Band** panel to the Loops workspace. Generated layers land in loop slots, so you can mix them there and export them to a DAW.
+[shahrukh0khan/grooves](https://github.com/shahrukh0khan/grooves) (`main`) is Alex Milanov's [Grooves](https://github.com/alex-milanov/grooves) sequencer with Overdub as an add-on. Generated layers land in Grooves' loop slots, so they play, mix and export to a DAW like any loop.
 
 ```bash
 # with the Overdub server running on :8000
-cd grooves && pnpm install && pnpm start:local    # http://localhost:37852
+git clone https://github.com/shahrukh0khan/grooves && cd grooves
+pnpm install && pnpm start:local    # http://localhost:37852 (proxies /api and /files to :8000)
 ```
+
+On the **Loops** screen:
+
+1. Click **Overdub** in the header. The Overdub window opens in the side pane's **Chat** tab.
+2. Type into the prompt box at the bottom. With nothing recorded, the first layer is generated from your words at Grooves' tempo.
+3. Select an AI slot to change it: type to it ("more plucked", "redo bar 2", "-3 dB", "polish"), or use its buttons: **take** (new take), **vary**, **polish** (large model), **redo bar**, remove. The keep↔change slider sets how far a tweak may move.
+4. **▶ auto mode** adds an instrument, lets the loop play twice, then adds the next (up to 5). Turn it on before you have a loop and it starts as soon as any slot has one, including an AI one.
+5. The window's title bar has maximise, pop out (an always-on-top window) and a power button that switches Overdub off.
 
 ## Examples
 
@@ -118,19 +130,28 @@ Violin loop in A minor, 100 BPM, 4 bars, genre **folk**:
 
 The quick buttons pick a sound that suits the genre: in **classical**, + bass is a bowed double bass and + drums is timpani; with no genre you get the pop versions (electric bass, drum kit). Typing your own sound always wins.
 
-### Talking to the bandleader
+### The prompt box (`POST /api/prompt`)
 
-| You say | What Claude does |
-|---|---|
-| "build a band" | `add_layer` drums, then bass, then keys, each on small |
-| "make the bass funkier" | `regenerate_layer(bass, "a funky slap bass track, tight and dry")` |
-| "the keys are a bit busy" | `regenerate_layer(keys, variation=0.3)`, a nudge, not a new part |
-| "drum fill in the last bar" | `punch_in(drums, bar_from=4, description="a drum fill with toms")` |
-| "drums down a bit, mute the pad" | `set_layer(drums, gain_db=-8)` and `set_layer(pad, muted=true)`, no regeneration |
-| "make it lo-fi" | `set_style("lo-fi")`, then new layers use `Genre: lo-fi` |
-| "polish the bass" | `regenerate_layer(bass, tier="large")`, the only time it spends money |
+```
+your words ──► Claude Haiku: a typed plan ──┐
+     │  (no key, or Claude fails)           ├──► code checks ──► engine calls
+     └──────► code reader: a typed plan ────┘
+```
 
-Each reply is one or two sentences, plus the list of actions taken.
+The plan is one of: add, tweak, new part, redo bars, level, remove, polish, settings. Code reads the facts your words state outright (key, genre, named instruments, bar numbers, dB, mute) and those always win; a key or genre Claude adds that your words don't state is dropped. Tweak words reach Stable Audio exactly as typed, with no instrument word, since that held takes back in listening tests.
+
+| You type | Selected slot | What runs |
+|---|---|---|
+| "funky drums and a slap bass in D minor" | none | genre funk, key D minor, then `add_layer` drums and slap bass |
+| "more plucked, short notes" | bass | `regenerate(bass, description="more plucked, short notes", variation=0.55, tweak=True)` |
+| "redo bar 2" | bass | `punch_in(bass, bar_from=2)` |
+| "turn it down 3 dB" | bass | `set_layer(bass, gain_db=current − 3)` |
+| "replace this with a harp" | keys | a fresh take of keys with a harp description |
+| "polish it" | bass | `regenerate(bass, tier="large", variation=0.4)`, the only paid step |
+
+**Test set** (`uv run python -m tests.eval_planner`, or `--rules` without a key): 26 requests scored on intent, target, instruments, genre, key, bars, dB and mute. On 6 Dec: Claude alone 72/74, Claude + code checks 74/74, code only 73/74. Claude planned in a median of 1.42 s.
+
+The built-in looper still has the older **bandleader** chat (`POST /api/chat`), a Claude Opus tool-use agent: "build a band", "drums down a bit, mute the pad", "make it lo-fi".
 
 ### Using the API directly
 
@@ -144,12 +165,16 @@ curl -F file=@my-loop.wav -F bpm=100 -F bars=4 -F beats_per_bar=4 localhost:8000
 curl -H 'Content-Type: application/json' -d '{"instrument":"bass"}' localhost:8000/api/layers
 curl -H 'Content-Type: application/json' -d '{"bar_from":3}' localhost:8000/api/layers/bass/punch
 
-# a close variation, or a polished take on the large model
+# a close variation, or polish (the large model re-renders the take, same notes)
 curl -H 'Content-Type: application/json' -d '{"variation":0.3}' localhost:8000/api/layers/bass/regenerate
-curl -H 'Content-Type: application/json' -d '{"tier":"large"}' localhost:8000/api/layers/bass/regenerate
+curl -H 'Content-Type: application/json' -d '{"tier":"large","variation":0.4}' localhost:8000/api/layers/bass/regenerate
 
-# ask the bandleader
-curl -H 'Content-Type: application/json' -d '{"message":"make the drums half as busy"}' localhost:8000/api/chat
+# the prompt box: plan only (no generation), then for real on a selected layer
+curl -H 'Content-Type: application/json' -d '{"text":"jazzy piano and upright bass","plan_only":true}' localhost:8000/api/prompt
+curl -H 'Content-Type: application/json' -d '{"text":"more plucked","selected":"bass"}' localhost:8000/api/prompt
+
+# start over
+curl -X POST localhost:8000/api/reset
 
 # download the mix (4 loops)
 curl -o mix.wav localhost:8000/api/export
@@ -163,10 +188,13 @@ curl -o mix.wav localhost:8000/api/export
 | `app/engine.py` | The session: loop, layers and prompts (`TrackType: Instrument, Genre: …, in A minor 100 BPM`) |
 | `app/backends.py` | small (local) and large (Stability API) behind one interface, with the large-tier spend cap |
 | `app/audio.py` / `app/analysis.py` | Key and chord detection, tempo-locking and loop-cutting, punch-in splicing |
-| `app/agent.py` | The Claude bandleader, a tool-use agent that adds, regenerates, punches in and mixes layers |
-| `static/` | Browser looper: sample-accurate Web Audio playback and mic recording |
+| `app/planner.py` | The prompt box: Claude Haiku's typed plan, the code reader, the checks against your words, and running the plan |
+| `app/auto.py` | Auto mode: measures the mix, asks Claude Haiku for the next instrument, rules as fallback |
+| `app/agent.py` | The Claude bandleader for the built-in looper, a tool-use agent that adds, regenerates, punches in and mixes layers |
+| `static/` | Built-in browser looper: sample-accurate Web Audio playback and mic recording |
+| `tests/eval_planner.py` | The planner test set |
 
-Main endpoints: `POST /api/input` (your loop, as WAV), `POST /api/layers`, `POST /api/layers/{id}/regenerate`, `POST /api/layers/{id}/punch`, `PATCH`/`DELETE /api/layers/{id}`, `POST /api/chat`, `GET /api/session`.
+Main endpoints: `POST /api/input` (your loop, as WAV), `POST /api/prompt`, `POST /api/layers`, `POST /api/layers/{id}/regenerate`, `POST /api/layers/{id}/punch`, `PATCH`/`DELETE /api/layers/{id}`, `POST /api/auto/next`, `POST /api/chat`, `POST /api/reset`, `GET /api/session`.
 
 ## Security notes
 
