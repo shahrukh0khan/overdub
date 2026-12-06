@@ -1,6 +1,7 @@
 """The band: one loop, a stack of layers, and the rules for adding to it."""
 from __future__ import annotations
 
+import functools
 import threading
 import time
 import uuid
@@ -18,6 +19,19 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 DATA.mkdir(exist_ok=True)
 
 TIERS = ("small", "large")
+
+
+@functools.cache
+def claude_available() -> bool:
+    """True when the Anthropic SDK can find a credential (API key, auth token or a login
+    profile), so front ends can show the bandleader chat only when it can answer.
+    Checked once: keys come from .env at start-up."""
+    try:
+        import anthropic
+        c = anthropic.Anthropic()
+        return bool(c.api_key or c.auth_token or c.credentials)
+    except Exception:
+        return False
 GENRES = ("folk", "classical", "lo-fi", "funk", "house", "jazz", "rock", "ambient")
 
 # Default sound per common instrument (Stable Audio prompt-guide style), and what it
@@ -219,6 +233,7 @@ class Band:
             "chords": s.chords, "feel": s.feel,
             "layers": [l.to_json() for l in s.layers],
             "tiers": self.tiers.status(),
+            "chat": {"ok": claude_available()},
             "genres": list(GENRES), "presets": sorted(PRESETS),
         }
 
