@@ -43,22 +43,22 @@ When you practise or write alone, you loop a phrase and there's nobody to play w
 | Step | What happens |
 |---|---|
 | You | Play or load a loop in Grooves, or just type |
-| Claude plans | Claude Haiku turns your words into a typed plan: add, tweak, redo bars, level, polish (median 1.4 s) |
+| An LLM plans | A language model turns your words into a typed plan: add, tweak, redo bars, level, polish (median 1.4 s) |
 | Code checks | The key, genre, instruments, bars and dB that your words state always override the plan |
 | Stable Audio 3 | The small model runs on the laptop (about 1 s a layer). The large model, through the API, is used only to polish. Melodic layers follow your playing, audio to audio |
 | Grooves | Layers land in loop slots, tempo-locked |
 
-There's no Claude key? Code reads the prompt on its own.
+No language model available? Code reads the prompt on its own.
 
 ## What we measured
 
-- **Planner test set:** 31 requests, each scored on intent, target, instruments, genre, key, bars, dB and mute. Claude + code checks: 99%+ of fields right. Code alone: 87/88.
+- **Planner test set:** 31 requests, each scored on intent, target, instruments, genre, key, bars, dB and mute. LLM + code checks: 99%+ of fields right. Code alone: 87/88.
 - **Speed:** about 1 s per layer on the local small model.
 - **Cost:** $0.08 per polish on the large model, capped per server run.
 
 ## Built with
 
-Stable Audio 3 (small, local + Large, API) · Claude Haiku (structured output) · Python, FastAPI · Grooves (Snabbdom, RxJS, Web Audio, Parcel; Capacitor for Android)
+Stable Audio 3 (small, local + Large, API) · an LLM with structured output · Python, FastAPI · Grooves (Snabbdom, RxJS, Web Audio, Parcel; Capacitor for Android)
 ```
 
 **Links**
