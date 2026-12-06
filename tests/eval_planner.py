@@ -27,6 +27,7 @@ CASES = [
     ("an ambient pad in the key of f# major", None, EMPTY, dict(intent="add", roles={"pad"}, key="F# major")),
     ("play it a lower octave", "bass", BAND, dict(intent="tweak", target="bass")),  # "lower" isn't volume
     ("turn the drums down", "bass", BAND, dict(intent="level", target="drums", gain=-3.0)),
+    ("a warm string pad", None, EMPTY, dict(intent="add", max_layers=1)),  # one instrument, not strings + pad
     ("give me a cello", None, BAND, dict(intent="add", roles={"strings"}, genre=None, key=None)),
     ("build a band", None, EMPTY, dict(intent="add", min_layers=2, key=None)),
     ("a jazzy piano and upright bass", None, EMPTY, dict(intent="add", roles={"keys", "bass"}, genre="jazz")),
@@ -63,7 +64,8 @@ def score(p, exp) -> list[str]:
         "intent": lambda: p.intent == exp["intent"],
         "target": lambda: p.target == exp["target"],
         "roles": lambda: roles == exp["roles"],
-        "min_layers": lambda: len(p.layers) >= exp["min_layers"],
+        "min_layers": lambda: len(p.layers) >= exp["min_layers"] and (exp.get("max_layers") is None or len(p.layers) <= exp["max_layers"]),
+        "max_layers": lambda: len(p.layers) <= exp["max_layers"],
         "genre": lambda: (p.genre or None) == exp["genre"],
         "key": lambda: (p.key or None) == exp["key"],
         "bars": lambda: (p.bar_from, p.bar_to) == exp["bars"],

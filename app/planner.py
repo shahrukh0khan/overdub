@@ -84,7 +84,7 @@ _INSTRUMENT_WORDS = sorted(
      "bass drum", "kick drum", "snare drum", "double bass", "upright bass", "slap bass", "synth bass",
      "cello", "violin", "viola", "guitar", "piano", "synth", "strings", "string", "horns", "kick", "snare",
      "hi-hat", "hihat", "beat", "groove", "percussion", "pads", "rhodes",
-     "synth lead", "lead synth", "synth pad", "electric piano", "acoustic guitar", "electric guitar",
+     "synth lead", "lead synth", "synth pad", "string pad", "strings pad", "warm pad", "electric piano", "acoustic guitar", "electric guitar",
      "string section", "string quartet", "drum kit", "drum machine"},
     key=len, reverse=True)
 _ACCIDENTAL = {"#": "#", "♯": "#", "sharp": "#", "b": "b", "♭": "b", "flat": "b"}
@@ -252,9 +252,12 @@ def check(plan: Plan, text: str, session: dict, selected: Optional[str]) -> tupl
             p.muted = fix("muted", p.muted, f.muted)
     if p.intent == "add":
         have = {role_of(l.instrument) or l.instrument.lower() for l in p.layers}
+        stem = lambda x: {t.rstrip("s") for t in re.findall(r"[a-z]+", x.lower())}
+        planned = set().union(*(stem(l.instrument) for l in p.layers)) if p.layers else set()
         for w in f.instruments:                  # every instrument the words name gets a layer
             r = role_of(w) or w
-            if r not in have and w not in ("beat", "groove"):
+            # "string pad" is covered by a planned "strings" layer: one instrument, not two
+            if r not in have and w not in ("beat", "groove") and not (stem(w) & planned):
                 p.layers.append(LayerSpec(instrument=w))
                 have.add(r)
                 notes.append(f"added missing layer: {w}")
