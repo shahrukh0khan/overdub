@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Pixel; src: url('../../../ext/grooves/src/assets/fonts/public-pixel/PublicPixel.woff2') format('woff2'); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; }
+  body {
+    background: radial-gradient(1200px 700px at 78% 30%, #3a3150 0%, #1d1828 55%, #120f19 100%);
+    color: #e9e4f2; font-family: Pixel, monospace; position: relative;
+  }
+  .left { position: absolute; left: 80px; top: 92px; width: 620px; }
+  .kicker { font-size: 15px; line-height: 1.6; color: #4cc9a6; letter-spacing: 1px; }
+  h1 { font-size: 64px; line-height: 1.15; margin-top: 28px; }
+  h1 span { color: #4cc9a6; }
+  .tag { font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 30px; line-height: 1.35;
+         color: #cfc8dc; margin-top: 34px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 44px; }
+  .chip { font-size: 15px; padding: 12px 18px; border: 2px solid #5a4f72; border-radius: 999px; color: #e9e4f2;
+          background: rgba(76, 201, 166, 0.08); }
+  .prompt { margin-top: 48px; font-size: 17px; color: #9d94b0; }
+  .prompt b { display: inline-block; margin-top: 12px; padding: 16px 20px; font-size: 14px; color: #10131a; background: #4cc9a6;
+              border-radius: 10px; font-weight: normal; }
+  .shot { position: absolute; right: -60px; top: 96px; width: 860px; border-radius: 18px; overflow: hidden;
+          box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 2px #4a405f; }
+  .shot img { display: block; width: 100%; }
+  .phone { position: absolute; right: 70px; top: 400px; width: 250px; border-radius: 30px; overflow: hidden;
+           box-shadow: 0 0 0 8px #000, 0 30px 70px rgba(0,0,0,.6); }
+  .phone img { display: block; width: 100%; }
+  .foot { position: absolute; left: 80px; bottom: 56px; width: 640px; line-height: 1.8; font-size: 13px; color: #8a819c; }
+</style>
+</head>
+<body>
+  <div class="left">
+    <div class="kicker">MUSIC HACKSPACE LONDON · STABILITY AI TRACK</div>
+    <h1>Grooves<br><span>+ Overdub</span></h1>
+    <p class="tag">Play a loop, or just type one. An AI band joins in, one instrument at a time, and you change it in plain words.</p>
+    <div class="prompt">you type:<br><b>"funky drums and a slap bass in D minor"</b></div>
+  </div>
+  <div class="shot"><img src="desktop.jpg" alt=""></div>
+  <div class="phone"><img src="mobile.jpg" alt=""></div>
+  <div class="foot">Stable Audio 3, local, ~1 s per layer<br>Claude plans · code checks · web + mobile</div>
+</body>
+</html>
