@@ -43,7 +43,7 @@ When you practise or write alone, you loop a phrase and there's nobody to play w
 | Step | What happens |
 |---|---|
 | You | Play or load a loop in Grooves, or just type |
-| An LLM plans | A language model turns your words into a typed plan: add, tweak, redo bars, level, polish (median 1.1 s) |
+| An LLM plans | A language model turns your words into a typed plan: add, tweak, redo bars, level, polish (median 0.8 s) |
 | Code checks | The key, genre, instruments, bars and dB that your words state always override the plan |
 | Stable Audio 3 | The small model runs on the laptop (about 1.5 s a layer). The large model, through the API, is used only to polish. Melodic layers follow your playing, audio to audio |
 | Grooves | Layers land in loop slots, tempo-locked |
@@ -52,7 +52,7 @@ No language model available? Code reads the prompt on its own.
 
 ## What we measured
 
-- **Planner test set:** 33 requests, each scored on intent, target, instruments, genre, key, bars, dB and mute. LLM + code checks: 90 of 91 fields right. Code alone: also 90/91.
+- **Planner test set:** 35 requests, each scored on intent, target, instruments, genre, key, bars, dB and mute. LLM + code checks: 96 of 97 fields right. Code alone: also 96/97.
 - **Speed:** about 1.5 s per layer on the local small model.
 - **Cost:** $0.08 per polish on the large model, capped per server run.
 

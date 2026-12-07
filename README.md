@@ -152,7 +152,7 @@ The plan is one of: add, tweak, new part, redo bars, level, remove, polish, sett
 | "replace this with a harp" | keys | a fresh take of keys with a harp description |
 | "polish it" | bass | `regenerate(bass, tier="large", variation=0.4)`, the only paid step |
 
-**Test set** (`uv run python -m tests.eval_planner`, or `--rules` without a key): 33 requests, 91 fields scored on intent, target, instruments, genre, key, bars, dB and mute. On 7 Dec: model alone 88/91, model + code checks 90/91, code only 90/91; the model (Claude Haiku) planned in a median of 1.14 s. The remaining misses: the model reads "play it a lower octave" as a new part rather than a tweak (it varies between runs), and code reads "softer" as turn it down.
+**Test set** (`uv run python -m tests.eval_planner`, or `--rules` without a key): 35 requests, 97 fields scored on intent, target, instruments, genre, key, bars, dB and mute. On 7 Dec (two runs, same scores): model alone 94/97, model + code checks 96/97, code only 96/97; the model (Claude Haiku) planned in a median of 0.8 s. The checks fix the model's two genre slips ("lo-fi pad", "make it orchestral"). The remaining misses: the model reads "play it a lower octave" as a new part rather than a tweak, and code reads "darker and softer" as turn it down.
 
 The built-in looper still has the older **bandleader** chat (`POST /api/chat`), a Claude Opus tool-use agent: "build a band", "drums down a bit, mute the pad", "make it lo-fi".
 
