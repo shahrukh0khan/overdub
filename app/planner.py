@@ -146,8 +146,18 @@ def read_facts(text: str, layer_names: list[str], bars: int) -> Facts:
     up = re.search(r"\b(louder|boost|turn (?:\w+ ){0,2}up|(?:volume|level) up"
                    r"|up a bit|raise (?:the )?(?:volume|level))\b", low)
     if m:
+        # with a dB number, any direction word counts ("reduce volume by 3db", "cut 2 dB")
         v = abs(float(m.group(1)))
-        f.gain_change_db = -v if (down or m.group(1).startswith("-")) else v
+        neg = down or m.group(1).startswith("-") or re.search(
+            r"\b(reduce|decrease|lower|cut|drop|minus|down|less|softer|quieter|attenuate)\b", low)
+        pos = m.group(1).startswith("+") or up or re.search(r"\b(increase|raise|boost|plus|up|more|louder)\b", low)
+        if neg and not pos:
+            f.gain_change_db = -v
+        elif pos and not neg:
+            f.gain_change_db = v
+        # no direction stated ("3 dB"): leave it to the plan rather than guess a sign
+    elif re.search(r"\b(reduce|decrease) (?:the )?(?:volume|level)\b|\blower (?:it|that|them)\b", low):
+        f.gain_change_db = -3.0
     elif down:
         f.gain_change_db = -3.0
     elif up and not re.search(r"\b(build|pick|speed|tempo)\b", low):

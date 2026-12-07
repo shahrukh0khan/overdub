@@ -28,6 +28,8 @@ CASES = [
     ("play it a lower octave", "bass", BAND, dict(intent="tweak", target="bass")),  # "lower" isn't volume
     ("turn the drums down", "bass", BAND, dict(intent="level", target="drums", gain=-3.0)),
     ("a warm string pad", None, EMPTY, dict(intent="add", max_layers=1)),  # one instrument, not strings + pad
+    ("reduce volume by 3db", "bass", BAND, dict(intent="level", target="bass", gain=-3.0)),  # heard in the 7 Dec demo
+    ("lower it 2 dB", "bass", BAND, dict(intent="level", target="bass", gain=-2.0)),
     ("undo that", "bass", BAND, dict(intent="settings")),  # an AI layer has no original: never deleted
     ("a slap bass and a bass drum", None, EMPTY, dict(intent="add", min_layers=2)),
     ("give me a cello", None, BAND, dict(intent="add", roles={"strings"}, genre=None, key=None)),
