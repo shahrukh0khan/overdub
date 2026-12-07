@@ -72,4 +72,4 @@ Stable Audio 3 (small, local + Large, API) · an LLM with structured output · P
 |---|---|
 | Cover image | `cover.png` (1600×900) |
 | Screenshots / extras | `desktop.jpg` (Loops screen with five AI layers), `mobile.jpg` (Overdub full screen on a phone) |
-| Video / audio | Not made yet: a 30–60 s screen recording of the demo would fit here |
+| Video / audio | `~/Downloads/overdub-demo-live.webm` (3:29, 7 Dec: the band builds itself in auto mode, then a chat edit to the bass; voiceover by Shahrukh). Convert to mp4 and upload (YouTube unlisted or Vimeo) for the link |
