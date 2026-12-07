@@ -343,6 +343,9 @@ class Band:
                 self.s.beats_per_bar = bpb
                 bar_s = bpb * 60.0 / self.s.bpm
                 self.s.bars = int(np.clip(round(audio.shape[1] / SR / bar_s), 1, 16))
+            elif bpm and abs(float(bpm) - self.s.bpm) > 1:
+                raise ValueError(f"that loop is at {bpm:.0f} BPM and the band at {self.s.bpm:.0f} BPM: "
+                                 "set the same tempo first, or reset the band")
             audio = A.tile_to(audio, self.s.loop_n)
             if self.s.key_source == "auto" and not self.s.key:
                 self.s.key = A.estimate_key(audio)

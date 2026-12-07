@@ -161,13 +161,17 @@ def read_facts(text: str, layer_names: list[str], bars: int) -> Facts:
 
 # ---------- plan without Claude (code only) ----------
 
+_DELETE = re.compile(r"\b(remove|delete|drop|get rid of)\b", re.I)
+_RESTORE = re.compile(r"\b(restore|original|undo)\b", re.I)
+
+
 def rules_plan(text: str, session: dict, selected: Optional[str]) -> Plan:
     low = text.lower()
     names = [l["name"] for l in session.get("layers", []) if l.get("source") == "ai"]
     f = read_facts(text, names, session.get("bars", 4))
     target = f.target or selected
     taken = {role_of(n) for n in names}
-    if target and re.search(r"\b(remove|delete|drop|get rid of|restore|original|undo)\b", low):
+    if target and (_DELETE.search(low) or _RESTORE.search(low)):
         return Plan(intent="remove", target=target)
     if target and re.search(r"\bpolish|sound pro|large model\b", low):
         return Plan(intent="polish", target=target)
@@ -238,6 +242,11 @@ def check(plan: Plan, text: str, session: dict, selected: Optional[str]) -> tupl
         p.target = fix("target", p.target, want)
         if p.target is None:
             notes.append("no layer to change: select an AI slot or name one")
+    if p.intent == "remove" and p.target and _RESTORE.search(text) and not _DELETE.search(text):
+        layer = next((l for l in session.get("layers", []) if l.get("name") == p.target), {})
+        if not layer.get("imported"):            # "undo" / "back to the original" never deletes a layer
+            notes.append(f"nothing to restore: {p.target} was generated here, so it has no original")
+            p.intent = fix("intent", "remove", "settings")
     if p.intent == "redo_bars":
         b = f.bars or (p.bar_from, p.bar_to or p.bar_from)
         if b[0] is None:
@@ -252,12 +261,13 @@ def check(plan: Plan, text: str, session: dict, selected: Optional[str]) -> tupl
             p.muted = fix("muted", p.muted, f.muted)
     if p.intent == "add":
         have = {role_of(l.instrument) or l.instrument.lower() for l in p.layers}
-        stem = lambda x: {t.rstrip("s") for t in re.findall(r"[a-z]+", x.lower())}
-        planned = set().union(*(stem(l.instrument) for l in p.layers)) if p.layers else set()
+        stem = lambda x: frozenset(re.sub(r"(?<=[a-z]{3})(?<!s)s$", "", t) for t in re.findall(r"[a-z]+", x.lower()))
+        planned = [stem(l.instrument) for l in p.layers]
+        covered = lambda w: any(q <= stem(w) or stem(w) <= q for q in planned)
         for w in f.instruments:                  # every instrument the words name gets a layer
             r = role_of(w) or w
             # "string pad" is covered by a planned "strings" layer: one instrument, not two
-            if r not in have and w not in ("beat", "groove") and not (stem(w) & planned):
+            if r not in have and w not in ("beat", "groove") and not covered(w):
                 p.layers.append(LayerSpec(instrument=w))
                 have.add(r)
                 notes.append(f"added missing layer: {w}")
