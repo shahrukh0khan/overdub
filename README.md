@@ -6,14 +6,14 @@ Built at Music Hackspace London (5–6 Dec 2026) for the Stability AI challenge.
 
 - Record a loop on any instrument, or start from nothing by typing a first layer. Overdub adds drums, bass, keys and more with **Stable Audio 3**, all in time with the loop.
 - Melodic parts follow your own playing (or, with nothing recorded, the layers already playing). Drums and pads follow your key, tempo and genre.
-- **One prompt box**: "funky drums and a slap bass in D minor", or with a layer selected, "more plucked", "redo bar 2", "-3 dB". Claude turns the words into a plan, code checks the plan against your words, and code runs it.
+- **One prompt box**: "funky drums and a slap bass in D minor", or with a layer selected, "more plucked", "redo bar 2", "-3 dB". A language model (Claude Haiku) turns the words into a plan, code checks the plan against your words, and code runs it. Without a model, code reads the prompt on its own.
 - Redo any single bar of a layer (punch-in), polish a layer on the large model, or let **auto mode** build the band one layer at a time.
 - Front end: the [Grooves](https://github.com/shahrukh0khan/grooves) sequencer, where Overdub is an add-on (see [With Grooves](#with-grooves)). A simpler built-in browser looper is included too.
 
 | Model | Where it runs | Speed / cost | Used for |
 |---|---|---|---|
-| **small**: Stable Audio 3 small-music | Your computer | ~1 s, free | Almost everything |
-| **large**: Stable Audio 3.0 Large | Stability API | ~5 s, ~$0.08 per generation | Polishing a chosen layer |
+| **small**: Stable Audio 3 small-music | Your computer | ~1.5 s per layer, free | Almost everything |
+| **large**: Stable Audio 3.0 Large | Stability API | network round trip, ~$0.08 per generation | Polishing a chosen layer |
 
 ## Requirements
 
@@ -28,7 +28,7 @@ The **small model is required** for normal use: adding, retaking, varying and pu
 | Key | Needed for | Where to get it |
 |---|---|---|
 | `STABILITY_API_KEY` | The **large** model (optional: without it, everything uses small) | [platform.stability.ai](https://platform.stability.ai/account/keys) |
-| `ANTHROPIC_API_KEY` | Claude reading the prompt box, and auto mode's instrument picks (optional: without it, code reads simple prompts and auto mode follows rules) | Run `ant auth login`, or create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| `ANTHROPIC_API_KEY` | The language model that reads the prompt box and picks auto mode's instruments (optional: without it, code reads the prompts and auto mode follows rules) | Create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
 
 Put them in a `.env` file in the project folder (see setup step 5). `.env` is git-ignored, so **never commit it or paste keys into code**.
 
@@ -83,7 +83,7 @@ MAX_LARGE_GENERATIONS=25
 uv run uvicorn app.server:app --port 8000
 ```
 
-Open **http://localhost:8000**. On each start the server loads the model into memory in the background (about 5 s); the first layer after that takes about 1 s. The weights are already on disk from setup step 4, so nothing downloads.
+Open **http://localhost:8000**. On each start the server loads the model into memory in the background; after that a layer takes about 1.5 s (1.25–1.6 s in our runs on an Apple Silicon Mac). The weights are already on disk from setup step 4, so nothing downloads.
 
 ## Use
 
@@ -111,9 +111,11 @@ On the **Loops** screen:
 1. Click **Overdub** in the header. The Overdub window opens in the side pane's **Chat** tab.
 2. Type into the prompt box at the bottom. With nothing recorded, the first layer is generated from your words at Grooves' tempo.
 3. Select any slot to change it: type to it ("more plucked", "redo bar 2", "-3 dB", "polish"), or use its buttons: **take** (new take), **vary**, **polish** (large model), **redo bar**, remove. The keep↔change slider sets how far a tweak may move.
-   - Your own slots (a recording, a library loop) work too: the first edit sends the loop to the backend (`POST /api/layers/import`) and the result replaces it in place. A new take re-voices it ("make it a cello" keeps your notes). Your loop is never deleted from Overdub: **↺ original** (or "back to the original", or "remove it") restores it.
+   - Your own slots (a recording, a library loop) work too: the first edit sends the loop to the backend (`POST /api/layers/import`) and the result replaces it in place. A new take re-voices it ("make it a cello" keeps your notes). Your loop is never deleted from Overdub: **↺ original** (or "back to the original", or "remove it") restores it. A prompt that doesn't change the selected loop ("add drums") leaves it as it was. A loop at a different tempo from the band is refused with a message: match the tempo or reset first.
+   - "undo" or "back to the original" on an AI layer does nothing: it was generated here, so there's no original to go back to.
 4. **▶ auto mode** adds an instrument, lets the loop play twice, then adds the next (up to 5). Turn it on before you have a loop and it starts as soon as any slot has one, including an AI one.
-5. The window's title bar has maximise, pop out (an always-on-top window) and a power button that switches Overdub off.
+5. The window's title bar has maximise, pop out (an always-on-top window) and a power button that switches Overdub off. On a phone in portrait, Overdub opens maximised.
+6. If the backend stops, the window says so and reconnects by itself every 3 s.
 
 ## Examples
 
@@ -134,12 +136,12 @@ The quick buttons pick a sound that suits the genre: in **classical**, + bass is
 ### The prompt box (`POST /api/prompt`)
 
 ```
-your words ──► Claude Haiku: a typed plan ──┐
-     │  (no key, or Claude fails)           ├──► code checks ──► engine calls
-     └──────► code reader: a typed plan ────┘
+your words ──► language model: a typed plan ──┐
+     │  (no key, or the model fails)            ├──► code checks ──► engine calls
+     └──────► code reader: a typed plan ────────┘
 ```
 
-The plan is one of: add, tweak, new part, redo bars, level, remove, polish, settings. Code reads the facts your words state outright (key, genre, named instruments, bar numbers, dB, mute) and those always win; a key or genre Claude adds that your words don't state is dropped. Tweak words reach Stable Audio exactly as typed, with no instrument word, since that held takes back in listening tests.
+The plan is one of: add, tweak, new part, redo bars, level, remove, polish, settings. Code reads the facts your words state outright (key, genre, named instruments, bar numbers, dB, mute) and those always win; a key or genre the model adds that your words don't state is dropped, and "undo" never deletes a generated layer. Tweak words reach Stable Audio exactly as typed, with no instrument word, since that held takes back in listening tests.
 
 | You type | Selected slot | What runs |
 |---|---|---|
@@ -150,7 +152,7 @@ The plan is one of: add, tweak, new part, redo bars, level, remove, polish, sett
 | "replace this with a harp" | keys | a fresh take of keys with a harp description |
 | "polish it" | bass | `regenerate(bass, tier="large", variation=0.4)`, the only paid step |
 
-**Test set** (`uv run python -m tests.eval_planner`, or `--rules` without a key): 26 requests scored on intent, target, instruments, genre, key, bars, dB and mute. On 6 Dec: Claude alone 72/74, Claude + code checks 74/74, code only 73/74. Claude planned in a median of 1.42 s.
+**Test set** (`uv run python -m tests.eval_planner`, or `--rules` without a key): 33 requests, 91 fields scored on intent, target, instruments, genre, key, bars, dB and mute. On 7 Dec: model alone 88/91, model + code checks 90/91, code only 90/91; the model (Claude Haiku) planned in a median of 1.14 s. The remaining misses: the model reads "play it a lower octave" as a new part rather than a tweak (it varies between runs), and code reads "softer" as turn it down.
 
 The built-in looper still has the older **bandleader** chat (`POST /api/chat`), a Claude Opus tool-use agent: "build a band", "drums down a bit, mute the pad", "make it lo-fi".
 
@@ -189,8 +191,8 @@ curl -o mix.wav localhost:8000/api/export
 | `app/engine.py` | The session: loop, layers and prompts (`TrackType: Instrument, Genre: …, in A minor 100 BPM`) |
 | `app/backends.py` | small (local) and large (Stability API) behind one interface, with the large-tier spend cap |
 | `app/audio.py` / `app/analysis.py` | Key and chord detection, tempo-locking and loop-cutting, punch-in splicing |
-| `app/planner.py` | The prompt box: Claude Haiku's typed plan, the code reader, the checks against your words, and running the plan |
-| `app/auto.py` | Auto mode: measures the mix, asks Claude Haiku for the next instrument, rules as fallback |
+| `app/planner.py` | The prompt box: the language model's typed plan (Claude Haiku), the code reader, the checks against your words, and running the plan |
+| `app/auto.py` | Auto mode: measures the mix, asks the language model (Claude Haiku) for the next instrument, rules as fallback |
 | `app/agent.py` | The Claude bandleader for the built-in looper, a tool-use agent that adds, regenerates, punches in and mixes layers |
 | `static/` | Built-in browser looper: sample-accurate Web Audio playback and mic recording |
 | `tests/eval_planner.py` | The planner test set |
