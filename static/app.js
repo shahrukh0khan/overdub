@@ -54,6 +54,10 @@ async function sync(state) {
   g.value = state.style || "";
   const recorded = state.layers.some(l => l.source === "you");
   $("#bpm").disabled = $("#bars").disabled = recorded;   // locked once a loop exists
+  const llm = state.llm;
+  $("#llm-label").textContent = llm
+    ? `(${llm.provider}: ${llm.chat_model})`
+    : "";
   renderTiers(state.tiers);
   renderBeats();
 

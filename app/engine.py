@@ -24,13 +24,16 @@ TIERS = ("small", "large")
 
 @functools.cache
 def claude_available() -> bool:
-    """True when the Anthropic SDK can find a credential (API key, auth token or a login
-    profile), so front ends can show the bandleader chat only when it can answer.
+    """True when a bandleader LLM credential is configured (Anthropic or Ollama),
+    so front ends can show the prompt box / chat only when it can answer.
     Checked once: keys come from .env at start-up."""
     try:
-        import anthropic
-        c = anthropic.Anthropic()
-        return bool(c.api_key or c.auth_token or c.credentials)
+        from .llm import client, settings
+        cfg = settings()
+        if cfg.provider == "ollama":
+            return bool(cfg.api_key)
+        c = client(cfg)
+        return bool(c.api_key or getattr(c, "auth_token", None) or getattr(c, "credentials", None))
     except Exception:
         return False
 GENRES = ("folk", "classical", "lo-fi", "funk", "house", "jazz", "rock", "ambient")

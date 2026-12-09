@@ -25,12 +25,29 @@ The **small model is required** for normal use: adding, retaking, varying and pu
 
 ## API keys
 
-| Key | Needed for | Where to get it |
+| Key / var | Needed for | Where to get it |
 |---|---|---|
 | `STABILITY_API_KEY` | The **large** model (optional: without it, everything uses small) | [platform.stability.ai](https://platform.stability.ai/account/keys) |
-| `ANTHROPIC_API_KEY` | The language model that reads the prompt box and picks auto mode's instruments (optional: without it, code reads the prompts and auto mode follows rules) | Create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| `LLM_PROVIDER` | Prompt box / bandleader / auto: `anthropic` (default) or `ollama` | — |
+| `ANTHROPIC_API_KEY` | When `LLM_PROVIDER=anthropic` (optional: without it, code reads the prompts and auto mode follows rules) | Create a key at [console.anthropic.com](https://console.anthropic.com/settings/keys) |
+| `OLLAMA_API_KEY` | When `LLM_PROVIDER=ollama` (Ollama Cloud) | [ollama.com/settings/keys](https://ollama.com/settings/keys) |
 
 Put them in a `.env` file in the project folder (see setup step 5). `.env` is git-ignored, so **never commit it or paste keys into code**.
+
+**LLM providers.** The prompt box, auto-arrange and built-in bandleader share one backend. Switch with `LLM_PROVIDER`:
+
+```
+# Claude (default)
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=sk-ant-...
+
+# Ollama Cloud (no Claude account needed)
+LLM_PROVIDER=ollama
+OLLAMA_API_KEY=...
+# optional: OLLAMA_MODEL=gpt-oss:120b
+```
+
+If `LLM_PROVIDER` is unset and only `OLLAMA_API_KEY` is set, Ollama is used automatically. Local Ollama: `OLLAMA_BASE_URL=http://localhost:11434` and `OLLAMA_API_KEY=ollama`.
 
 ## Setup
 
@@ -72,7 +89,9 @@ cp .env.example .env     # then open .env and paste your keys after the = signs
 
 ```
 STABILITY_API_KEY=sk-...
-ANTHROPIC_API_KEY=sk-ant-...
+LLM_PROVIDER=ollama
+OLLAMA_API_KEY=...
+# or: LLM_PROVIDER=anthropic + ANTHROPIC_API_KEY=sk-ant-...
 # optional: max paid large generations per server run (default 25, about $2)
 MAX_LARGE_GENERATIONS=25
 ```
@@ -136,9 +155,9 @@ The quick buttons pick a sound that suits the genre: in **classical**, + bass is
 ### The prompt box (`POST /api/prompt`)
 
 ```
-your words ──► language model: a typed plan ──┐
-     │  (no key, or the model fails)            ├──► code checks ──► engine calls
-     └──────► code reader: a typed plan ────────┘
+your words ──► language model (Claude or Ollama): a typed plan ──┐
+     │  (no key, or the model fails)                              ├──► code checks ──► engine calls
+     └──────► code reader: a typed plan ──────────────────────────┘
 ```
 
 The plan is one of: add, tweak, new part, redo bars, level, remove, polish, settings. Code reads the facts your words state outright (key, genre, named instruments, bar numbers, dB, mute) and those always win; a key or genre the model adds that your words don't state is dropped, and "undo" never deletes a generated layer. Tweak words reach Stable Audio exactly as typed, with no instrument word, since that held takes back in listening tests.
@@ -191,9 +210,10 @@ curl -o mix.wav localhost:8000/api/export
 | `app/engine.py` | The session: loop, layers and prompts (`TrackType: Instrument, Genre: …, in A minor 100 BPM`) |
 | `app/backends.py` | small (local) and large (Stability API) behind one interface, with the large-tier spend cap |
 | `app/audio.py` / `app/analysis.py` | Key and chord detection, tempo-locking and loop-cutting, punch-in splicing |
-| `app/planner.py` | The prompt box: the language model's typed plan (Claude Haiku), the code reader, the checks against your words, and running the plan |
-| `app/auto.py` | Auto mode: measures the mix, asks the language model (Claude Haiku) for the next instrument, rules as fallback |
-| `app/agent.py` | The Claude bandleader for the built-in looper, a tool-use agent that adds, regenerates, punches in and mixes layers |
+| `app/llm.py` | LLM provider switch (`anthropic` / `ollama`) and shared tool / structured-parse helpers |
+| `app/planner.py` | The prompt box: the language model's typed plan, the code reader, the checks against your words, and running the plan |
+| `app/auto.py` | Auto mode: measures the mix, asks the language model for the next instrument, rules as fallback |
+| `app/agent.py` | The bandleader for the built-in looper, a tool-use agent that adds, regenerates, punches in and mixes layers |
 | `static/` | Built-in browser looper: sample-accurate Web Audio playback and mic recording |
 | `tests/eval_planner.py` | The planner test set |
 

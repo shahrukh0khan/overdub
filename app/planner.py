@@ -1,13 +1,13 @@
-"""One prompt box: Claude turns the musician's words into a plan, code checks the plan
+"""One prompt box: an LLM turns the musician's words into a plan, code checks the plan
 against the words, then code runs it with the usual engine calls.
 
-    text ──► Claude Haiku (structured output) ──► Plan
-                    │ no key / error                │
-                    ▼                               ▼
+    text ──► LLM structured output (Claude or Ollama) ──► Plan
+                    │ no key / error                         │
+                    ▼                                        ▼
               rules_plan(text) ──────────►  check(plan, facts)  ──►  run(plan)
 
 Facts the words state outright (key, genre, named instruments, bar numbers, dB) are
-read by code and always win over Claude's reading; a key or genre Claude adds that the
+read by code and always win over the LLM's reading; a key or genre the LLM adds that the
 words don't state is dropped. Tweak words reach Stable Audio verbatim (no rewrite).
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from .engine import GENRES, PRESETS, ROLE_ALIASES, Band, role_of
 
 log = logging.getLogger("overdub.planner")
-MODEL = "claude-haiku-5-5"  # parsing a sentence into a plan: the small, fast model is enough
+# parsing a sentence into a plan: the pick/small model is enough (see app/llm.py)
 
 Intent = Literal["add", "tweak", "new_part", "redo_bars", "level", "remove", "polish", "settings"]
 SLOT_INTENTS = {"tweak", "new_part", "redo_bars", "level", "remove", "polish"}
@@ -206,21 +206,21 @@ def rules_plan(text: str, session: dict, selected: Optional[str]) -> Plan:
     return Plan(intent="settings", genre=f.genre, key=f.key)
 
 
-# ---------- Claude's reading ----------
+# ---------- LLM reading (Anthropic or Ollama via app/llm.py) ----------
 
-def claude_plan(text: str, session: dict, selected: Optional[str]) -> Plan:
-    import anthropic
+def llm_plan(text: str, session: dict, selected: Optional[str]) -> Plan:
+    from .llm import parse_structured
 
     layers = [{"name": l["name"], "role": role_of(l["name"]), "description": l.get("description", "")}
               for l in session.get("layers", []) if l.get("source") == "ai"]
     facts = {"request": text, "selected_layer": selected, "layers": layers,
              "genre": session.get("style") or None, "key": session.get("key"), "bars": session.get("bars")}
-    resp = anthropic.Anthropic().messages.parse(
-        model=MODEL, max_tokens=1500, system=SYSTEM,
-        messages=[{"role": "user", "content": json.dumps(facts)}], output_format=Plan)
-    if resp.parsed_output is None:
-        raise ValueError(f"no plan (stop_reason={resp.stop_reason})")
-    return resp.parsed_output
+    return parse_structured(
+        system=SYSTEM,
+        user=json.dumps(facts),
+        schema=Plan,
+        max_tokens=1500,
+    )
 
 
 # ---------- code checks ----------
@@ -288,13 +288,18 @@ def check(plan: Plan, text: str, session: dict, selected: Optional[str]) -> tupl
 
 def make_plan(text: str, session: dict, selected: Optional[str] = None,
               use_claude: bool = True) -> dict:
+    from .llm import settings
+
     t0 = time.time()
     raw, by = None, "rules"
     if use_claude:
+        cfg = settings()
         try:
-            raw, by = claude_plan(text, session, selected), "claude"
+            # keep "claude" label for Anthropic so Grooves' UI copy stays familiar
+            label = "claude" if cfg.provider == "anthropic" else cfg.provider
+            raw, by = llm_plan(text, session, selected), label
         except Exception as e:  # no key, network, refusal: code reads it instead
-            log.warning("planner: Claude failed (%s); using rules", e)
+            log.warning("planner: %s failed (%s); using rules", cfg.provider, e)
     if raw is None:
         raw = rules_plan(text, session, selected)
     final, notes = check(raw, text, session, selected)

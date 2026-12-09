@@ -1,7 +1,7 @@
 [project]
 name = "overdub"
 version = "0.1.0"
-description = "Live layering agent: play a loop, an AI band adds instruments one by one (Stable Audio 3 small/medium/large + Claude)"
+description = "Live layering agent: play a loop, an AI band adds instruments one by one (Stable Audio 3 + Anthropic or Ollama bandleader)"
 requires-python = ">=3.11,<3.13"
 dependencies = [
   "fastapi>=0.115",

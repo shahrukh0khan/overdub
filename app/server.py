@@ -24,11 +24,23 @@ _leader = None
 MAX_UPLOAD = 25 * 1024 * 1024  # a 16-bar stereo WAV at 40 BPM is ~17 MB
 
 
+def _with_meta(state: dict) -> dict:
+    """Attach llm provider info for the UI; keep engine's chat.ok."""
+    from .llm import settings
+    cfg = settings()
+    chat = dict(state.get("chat") or {})
+    chat["provider"] = cfg.provider
+    chat["model"] = cfg.chat_model
+    return {**state, "llm": cfg.public(), "chat": chat}
+
+
 def leader():
     global _leader
     if _leader is None:
         from .agent import Bandleader
         _leader = Bandleader(band)
+        log.info("bandleader provider=%s model=%s",
+                 _leader.cfg.provider, _leader.cfg.chat_model)
     return _leader
 
 
@@ -98,21 +110,28 @@ class Chat(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
 
 
+class Prompt(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+    selected: Optional[str] = None       # layer id or name of the selected AI slot
+    tweak_amount: float = Field(0.55, ge=0.45, le=0.65)
+    plan_only: bool = False              # tests: return the plan without generating
+
+
 @app.get("/api/session")
 def get_session():
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.post("/api/session")
 def configure(cfg: Config):
     band.configure(cfg.bpm, cfg.bars, cfg.key, cfg.style)
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.post("/api/reset")
 def reset():
     band.clear()
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.post("/api/warm")
@@ -128,7 +147,7 @@ async def upload_input(file: UploadFile = File(...), bpm: Optional[float] = Form
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, "recording too large (max 25 MB)")
     band.set_input(data, bpm, bars, beats_per_bar)
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.post("/api/layers/import")
@@ -152,32 +171,32 @@ def restore_layer(layer_id: str):
 def add_layer(body: AddLayer):
     band.add_layer(body.instrument, body.description or "", body.tier or "small", body.follow,
                    body.strength, body.gain_db)
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.post("/api/layers/{layer_id}/regenerate")
 def regenerate(layer_id: str, body: Regen):
     band.regenerate(layer_id, body.description, body.tier, body.variation, body.follow,
                     tweak=body.tweak)
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.post("/api/layers/{layer_id}/punch")
 def punch(layer_id: str, body: PunchIn):
     band.punch_in(layer_id, body.bar_from, body.bar_to, body.description, body.tier)
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.patch("/api/layers/{layer_id}")
 def set_layer(layer_id: str, body: SetLayer):
     band.set_layer(layer_id, body.gain_db, body.muted)
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.delete("/api/layers/{layer_id}")
 def delete_layer(layer_id: str):
     band.remove(layer_id)
-    return band.state()
+    return _with_meta(band.state())
 
 
 @app.post("/api/chat")
@@ -187,19 +206,12 @@ def chat(body: Chat):
     except Exception as e:  # surface agent errors to the UI instead of a blank 500
         log.exception("agent failed")
         raise HTTPException(500, f"agent error: {e}")
-    return {**out, "session": band.state()}
-
-
-class Prompt(BaseModel):
-    text: str = Field(min_length=1, max_length=500)
-    selected: Optional[str] = None       # layer id or name of the selected AI slot
-    tweak_amount: float = Field(0.55, ge=0.45, le=0.65)
-    plan_only: bool = False              # tests: return the plan without generating
+    return {**out, "session": _with_meta(band.state())}
 
 
 @app.post("/api/prompt")
 def prompt(body: Prompt):
-    """One prompt box: Claude plans, code checks the plan against the words, code runs it."""
+    """One prompt box: LLM plans, code checks the plan against the words, code runs it."""
     from .planner import make_plan, run
     st = band.state()
     selected = None
@@ -211,14 +223,14 @@ def prompt(body: Prompt):
     out = make_plan(body.text, st, selected)
     actions = [] if body.plan_only else run(band, out["plan"], body.text, body.tweak_amount)
     return {"plan": out["plan"].model_dump(exclude_none=True), "by": out["by"], "checks": out["checks"],
-            "plan_seconds": out["plan_seconds"], "actions": actions, "session": band.state()}
+            "plan_seconds": out["plan_seconds"], "actions": actions, "session": _with_meta(band.state())}
 
 
 @app.post("/api/auto/next")
 def auto_next(body: AutoNext):
-    """Auto band: measure the mix, pick the next instrument (Claude, else rules), add it."""
+    """Auto band: measure the mix, pick the next instrument (LLM, else rules), add it."""
     from .auto import next_layer
-    return {**next_layer(band, body.max_layers), "session": band.state()}
+    return {**next_layer(band, body.max_layers), "session": _with_meta(band.state())}
 
 
 @app.get("/api/export")
