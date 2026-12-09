@@ -1,8 +1,8 @@
 """Auto band: pick the next instrument from what the mix is missing, then add it.
 
-Claude can't hear, so it gets measurements of the current mix (low/mid/high energy, how
+The LLM can't hear, so it gets measurements of the current mix (low/mid/high energy, how
 clear the beat is, how sustained it is) plus the session (genre, chords, layers). If
-Claude isn't available or picks a role that's already there, simple rules decide."""
+the LLM isn't available or picks a role that's already there, simple rules decide."""
 from __future__ import annotations
 
 import json
@@ -12,9 +12,9 @@ from pydantic import BaseModel, Field
 
 from .analysis import mix_profile
 from .engine import GENRES, PRESETS, Band, role_of
+from .llm import parse_structured, settings
 
 log = logging.getLogger("overdub.auto")
-MODEL = "claude-haiku-5-5"  # a one-instrument choice: the small, fast model is enough
 
 # Fallback arranging order per genre (first role not already in the band).
 ORDER = {
@@ -77,25 +77,18 @@ def _rules(profile: dict, roles: set[str], style: str) -> Pick | None:
     return None
 
 
-def _claude(profile: dict, st: dict, roles: set[str]) -> Pick:
-    import anthropic
-
+def _llm_pick(profile: dict, st: dict, roles: set[str]) -> Pick:
     layers = [{"name": l["name"], "role": role_of(l["name"]) if l["source"] == "ai" else "musician",
                "description": l.get("description", ""), "muted": l.get("muted", False)}
               for l in st["layers"]]
     facts = {"genre": st.get("style") or "none", "key": st.get("key"), "bpm": st["bpm"],
              "chords_per_bar": st.get("chords", []), "musician_feel": st.get("feel", ""),
              "band": layers, "roles_taken": sorted(roles), "mix": profile}
-    resp = anthropic.Anthropic().messages.parse(
-        model=MODEL,
-        max_tokens=2000,
+    return parse_structured(
         system=SYSTEM,
-        messages=[{"role": "user", "content": json.dumps(facts)}],
-        output_format=Pick,
+        user=json.dumps(facts),
+        schema=Pick,
     )
-    if resp.parsed_output is None:
-        raise ValueError(f"no pick (stop_reason={resp.stop_reason})")
-    return resp.parsed_output
 
 
 def next_layer(band: Band, max_layers: int = 5) -> dict:
@@ -109,15 +102,16 @@ def next_layer(band: Band, max_layers: int = 5) -> dict:
     roles = {r for r in (role_of(l["name"]) for l in ai) if r}
     profile = mix_profile(band.mix_now(), st["bpm"], st["beats_per_bar"])
 
-    pick, by = None, "claude"
+    cfg = settings()
+    pick, by = None, cfg.provider
     try:
-        pick = _claude(profile, st, roles)
+        pick = _llm_pick(profile, st, roles)
         r = role_of(pick.instrument)
         if r and r in roles:  # it repeated a role: let the rules choose instead
-            log.info("claude repeated role %s; using rules", r)
+            log.info("%s repeated role %s; using rules", cfg.provider, r)
             pick = None
     except Exception as e:  # no key, network, refusal...: the band keeps building anyway
-        log.warning("auto pick via Claude failed (%s); using rules", e)
+        log.warning("auto pick via %s failed (%s); using rules", cfg.provider, e)
     if pick is None:
         pick, by = _rules(profile, roles, st.get("style", "")), "rules"
     if pick is None:
